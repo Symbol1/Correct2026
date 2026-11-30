@@ -9,6 +9,8 @@
   zㄈ xㄌ cㄏ vㄒ bㄖ nㄙ mㄩ ,ㄝ .ㄡ /ㄥ
   ```
 
+- `.DS_Store`（macOS Finder 在每個資料夾產生的檔案）不進 git：`.gitignore` 要有 `.DS_Store` 一行（任何層級的資料夾都適用），`git add` 時也不要加進去。發現它已經被 commit 過時，只用 `git rm --cached` 不夠，還要從整個歷史中刪除，例如 `git filter-repo --invert-paths --path-glob '*.DS_Store'`。改寫歷史之後要 force push，push 之前先在 chat 中向使用者確認。
+
 # 日期與檔名
 
 - 講義、考卷的檔名與資料夾以日期 `MMDD` 開頭。這門課星期一上課（0907、0914、0921、1005、1012；0929 是星期二），正式期中考在期中考週前一週的星期一上課時間。考卷檔名的後綴是 `midmock`（模擬考）與 `midtrue`（正式考）。
@@ -33,7 +35,7 @@
   - 不要修改 `metadata.kernelspec`（保留 `"language": "sage"`、`"name": "sagemath"`），也不要把 `language_info.name` 改成 `sage`。
   - 每次編輯 `.ipynb` 後都要跑 `python3 fix_languageid.py`（不加參數時處理資料夾內所有講義，也可以只指定檔名），它會把缺漏或為 `sage` 的 `languageId` 補成 `python`；只檢查、不修改時加 `--check`。VS Code 存檔時會拿掉 `languageId`，所以使用者在 VS Code 編輯過的講義，commit 前也要再跑一次。三門課用同一份 `fix_languageid.py`、`strip_blank_lines.py`、`display_widths.py`、`line_widths.py`，修改時三份一起改。
   - Sage 的 preparser 會把 `^` 換成次方 `**`（`^=` 也是），所以 code cell 裡不要用 `^` 表示 XOR，改寫成 `(a + b) % 2`；也不要用 Sage 專用的 `^^`，因為 cell 標記成 `python`。1130 的 polar encoder 曾因此全部算錯，而用一般 Python 或 numpy 測試時看不出來。
-  - 新寫或修改的 code cells 要在 SageMath kernel 中實際執行，例如 `sage -python -m nbconvert --to notebook --execute --ExecutePreprocessor.kernel_name=SageMath-10.10 --allow-errors --output <暫存檔> <講義>`（kernel 名稱見 `/usr/local/share/jupyter/kernels/`）。輸出寫到暫存檔，不要覆蓋講義；檢查有沒有 error，並打開畫出的圖確認圖例、座標軸標籤沒有遮住或被切掉。
+  - 新寫或修改的 code cells 要在 SageMath kernel 中跑一次，確認沒有 error，並打開畫出的圖確認圖例、座標軸標籤沒有遮住或被切掉，例如 `sage -python -m nbconvert --to notebook --execute --ExecutePreprocessor.kernel_name=SageMath-10.10 --allow-errors --output <暫存檔> <講義>`（kernel 名稱用 `jupyter kernelspec list` 查）。這只是檢查程式能不能用：使用者會自己 run all，所以輸出寫到暫存檔，不要覆蓋講義，也不必把執行結果存進講義。
 - LaTeX 原始碼要加上適當空格，讓公式容易閱讀：二元運算子與關係符號（如 `+`、`-`、`=`、`\in`、`\le`）兩側留空格，逗號後留空格。例如 `s_b(t) = A\cos(2\pi f_ct + \pi b),\qquad b \in \{0, 1\}`。上下標內例外，見下一條。
 - 上標與下標（`_{...}`、`^{...}`）內的原始碼不加空格：TeX 排版上下標時本來就省略運算子、關係符號、逗號周圍的間距，原始碼也比照呈現效果。例如寫 `a_{n+1}`、`(z - a)^{n+1}`、`\sum_{n=0}^\infty`、`\oint_{|z-a|=r}`、`\sum_{n\ge1}`、`\lim_{z\to a}`，不寫 `a_{n + 1}`、`\sum_{n = 0}`、`\oint_{|z - a| = r}`、`\sum_{n \ge 1}`。`\ge`、`\to` 等控制序列前面不加空格；後面只在接字母時保留一個空格，因為 TeX 需要它來結束控制序列名稱（如 `\to a`、`\ge N`）；接數字或其他符號時不加（如 `\ge1`、`\to0`、`\to\infty`）。`\text{...}` 內的文字照常空格。上下標內也不加 `\,` 等間距指令，例如寫 `q^{\max(u-d+1,0)}`。積分的微分符號前的 `\,` 不受這項規則限制，例如 `e^{-\int P\,dx}`。上下標裡並列兩組條件時，用 `\ ` 隔開比較好讀，例如 `_{1\le i\le n,\ 0\le j\le n-k-1}`。上下標以外的部分仍依上一條加空格。
 - 行內公式與前後文字的間距依上述混排規則處理；`$` 與公式內容之間不加空格。
@@ -59,8 +61,5 @@
 
 # 待辦（2026-11-23 記下，處理完就刪掉該項）
 
-- commit 1109.ipynb、1123.ipynb、1130.ipynb、`1123/` 與 AGENTS.md；commit 前先跑 `python3 fix_languageid.py`。
-- 問使用者：本檔「Notebook 格式」中新增的兩條 Sage 規則（`^` 會被換成次方、要在 SageMath kernel 中實際執行），要不要也加進 Complex2026 與 Differ2026 的 AGENTS.md。
 - 1130：請使用者核對 5G NR 的細節（上行最長 $N = 1{,}024$、下行最長 $512$、所有長度共用一條長度 $1{,}024$ 的可靠度排序、list size 常用 $8$），以及文獻年份（Arıkan–Telatar 2009、Tal–Vardy 2013 與 2015、Kudekar 等人 2017、Abbe–Sandon 2023、Arıkan 的 PAC codes 2019）。
 - 1130：`## 週五作業` 與 `### 週一作業` 還是空的。可能的題目：手算 $N = 8$ 的 bit channels、用 SC 解一個小例子、證明 $G_N$ 中 $\operatorname{wt}(i) \ge m - r$ 的 rows 生成 $\mathrm{RM}(r, m)$。
-- 問使用者：1130 要不要像 1116 一樣把 SageMath 的執行結果存進講義（1123 使用者已經自己 run all）。
