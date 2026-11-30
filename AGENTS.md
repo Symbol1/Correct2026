@@ -62,4 +62,3 @@
 # 待辦（2026-11-23 記下，處理完就刪掉該項）
 
 - 1130：請使用者核對 5G NR 的細節（上行最長 $N = 1{,}024$、下行最長 $512$、所有長度共用一條長度 $1{,}024$ 的可靠度排序、list size 常用 $8$），以及文獻年份（Arıkan–Telatar 2009、Tal–Vardy 2013 與 2015、Kudekar 等人 2017、Abbe–Sandon 2023、Arıkan 的 PAC codes 2019）。
-- 1130：`## 週五作業` 與 `### 週一作業` 還是空的。可能的題目：手算 $N = 8$ 的 bit channels、用 SC 解一個小例子、證明 $G_N$ 中 $\operatorname{wt}(i) \ge m - r$ 的 rows 生成 $\mathrm{RM}(r, m)$。
