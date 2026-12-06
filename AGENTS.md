@@ -62,3 +62,4 @@
 # 待辦（2026-11-23 記下，處理完就刪掉該項）
 
 - 1130：請使用者核對 5G NR 的細節（上行最長 $N = 1{,}024$、下行最長 $512$、所有長度共用一條長度 $1{,}024$ 的可靠度排序、list size 常用 $8$），以及文獻年份（Arıkan–Telatar 2009、Tal–Vardy 2013 與 2015、Kudekar 等人 2017、Abbe–Sandon 2023、Arıkan 的 PAC codes 2019）。
+- 1207：請使用者核對應用與文獻的細節。Convolutional codes：CCSDS 內層 memory $6$、$d_{\text{free}} = 10$，GSM 語音與 Wi-Fi（802.11a/g）的 puncturing 到 $2/3$ 或 $3/4$，3G 與 4G 資料通道用 turbo codes。Fountain codes：robust soliton 的額外 packets 數 $O\bigl(\sqrt k\ln(k/\epsilon)^2\bigr)$，Shokrollahi（2006）的截斷分布公式，MBMS 與 RFC 5053，RaptorQ（RFC 6330）在 $k$、$k + 1$、$k + 2$ 時的失敗機率約 $10^{-2}$、$10^{-4}$、$10^{-6}$，DNA Fountain 2017。Quantum：Shor 1995、Steane 與 Calderbank–Shor 1996、Kitaev 1997，Google 2024 surface code distance $3$、$5$、$7$ 每次約減半，Panteleev–Kalachev 2022，IBM 2024 的 $[[144, 12, 12]]$ 與 BP 為基礎的 decoder。
