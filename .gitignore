@@ -16,3 +16,5 @@
 *.blg
 *.nav
 *.snm
+
+.DS_Store
