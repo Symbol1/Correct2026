@@ -1,0 +1,1725 @@
+% !TEX encoding = UTF-8 Unicode
+% !TEX program = xelatex
+\documentclass[a4paper]{article}
+
+\usepackage[margin=2cm, top=1.5cm, bottom=2.5cm]{geometry}
+
+\usepackage{amsmath, amssymb, amsthm, mathtools}
+    \def\FF{\mathbb F}
+    \def\RR{\mathbb R}
+    \def\ZZ{\mathbb Z}
+    \def\RM{\mathrm{RM}}
+    \def\CCC{\mathcal C}
+    \def\DDD{\mathcal D}
+    \def\NNN{\mathcal N}
+    \def\PPP{\mathcal P}
+    \def\BEC{\operatorname{BEC}}
+    \def\BSC{\operatorname{BSC}}
+    \def\AWGN{\operatorname{AWGN}}
+    % Hamming weight（polar 那組的 \Ha(u)）
+    \def\Ha{\operatorname{Ha}}
+
+\usepackage{xeCJK}
+    % 沒有裝 Noto CJK 的電腦改用 Google Fonts 版的 Noto Serif TC、Noto Sans TC（字形相同）
+    \IfFontExistsTF{Noto Serif CJK TC}
+    {\setCJKmainfont{Noto Serif CJK TC}\setCJKsansfont{Noto Sans CJK TC}}
+    {\setCJKmainfont{Noto Serif TC}\setCJKsansfont{Noto Sans TC}}
+
+\usepackage{graphicx}
+\usepackage{tikz}
+    \usetikzlibrary{arrows.meta, decorations.pathreplacing}
+    % 藍、綠、黃取自 Okabe–Ito 色盲友善色票，紫色取自 ColorBrewer
+    \definecolor{brickred}{HTML}{C0362C}
+    \definecolor{oceanblue}{HTML}{0072B2}
+    \definecolor{bluegreen}{HTML}{009E73}
+    \definecolor{amber}{HTML}{E69F00}
+    \definecolor{grape}{HTML}{6A3D9A}
+    % 每個題號先結束上一題的 \mock（見下面），題目卷上只有標了 \mock 的題目是藍色
+    \def\problemlabel#1{\endmock
+        \tikz[baseline=(n.base)]\node(n)[circle, fill=black, text=white,
+        minimum size=1em, inner sep=1pt]{#1};}
+
+\usepackage{pgfplots}
+    \pgfplotsset{compat=1.18}
+
+\usepackage{nicematrix}
+
+\newcount\problemcount
+\def\answersheet{}
+\def\Problem#1{%
+    \global\advance\problemcount by 1
+    \xdef\answersheet{\unexpanded\expandafter{\answersheet}%
+        \noexpand\answeritem{\the\problemcount}{\unexpanded{#1}}}%
+    \problemlabel{\the\problemcount}%
+}
+\def\answeritem#1#2{\problemlabel{#1}~#2 }
+% 答案卷上強制換行，讓作圖題的空白圖照題目卷的分法分行
+\def\answerpar{\xdef\answersheet{\unexpanded\expandafter{\answersheet}\noexpand\par}}
+% 答案卷上強制換頁：\exitchart 是整頁的背景，同一頁只能放 \problem 的空白，
+% 方格、空白圖（\Problem）不能跟它同一頁，否則會蓋住學生要畫的階梯；洗牌之後要重新檢查
+\def\answerpage{\xdef\answersheet{\unexpanded\expandafter{\answersheet}\noexpand\newpage}}
+
+\def\problem#1{\Problem{\answerspace{#1}}}
+% 是非題前把題號進位到 10 的倍數，進位後的值存在 \tfbase，題目說明用它寫「第 $\tfbase + i$ 題」
+% \tfbase 要是全域的：\nextten 常在上一題的 \mock group 裡面
+\def\nextten{\pgfmathtruncatemacro\tfbase{ceil(\the\problemcount/10)*10}\global\let\tfbase\tfbase
+    \global\problemcount=\tfbase\relax}
+\newcount\answercount
+\def\answerspace#1{%
+    \answercount = #1\relax
+    \loop\ifnum\answercount > 0
+        \vrule width 1em height 0pt depth 0pt\hskip 0pt plus 1pt
+        \advance\answercount by -1
+    \repeat
+}
+
+\def\grid#1#2{\tikz[x=1em, y=1em,
+    baseline={([yshift=-0.5ex]current bounding box.center)}]
+    \draw[step=1] (0, 0) grid (#2, #1);}
+% 複數矩陣用的方格，每格 2em，寫得下 -i
+\def\cgrid#1#2{\tikz[x=2em, y=2em,
+    baseline={([yshift=-0.5ex]current bounding box.center)}]
+    \draw[step=1] (0, 0) grid (#2, #1);}
+% 元素是分數的複數矩陣用的方格，每格 3em，寫得下 (-1 + i)/2
+\def\fracgrid#1#2{\tikz[x=3em, y=3em,
+    baseline={([yshift=-0.5ex]current bounding box.center)}]
+    \draw[step=1] (0, 0) grid (#2, #1);}
+% [6, 5, 2] SPC 的 product code 收到的結果，x 是 erasure（留空）
+\def\productgrid{\tikz[x=2em, y=2em,
+    baseline={([yshift=-0.5ex]current bounding box.center)}]{
+    \draw[step=1] (0, 0) grid (6, 6);
+    \foreach \row [count=\i] in {{0,1,0,0,x,x}, {1,1,0,x,0,x}, {0,x,0,1,x,0},
+            {x,x,0,1,1,x}, {1,1,x,x,1,0}, {1,1,x,0,1,0}}
+        \foreach \b [count=\j] in \row
+            {\if x\b\else\node at (\j - 0.5, 6.5 - \i) {$\b$};\fi}
+}}
+
+% 答案卷上的 Tanner graph 底圖：上排 VNs（圓）是 H 的 columns 子–酉，下排 CNs（方）是 rows 甲–戊；
+% 作答的是兩排之間的邊，所以 nodes 用實線
+\def\tannerblank{\tikz[x=1.2cm, y=1cm,
+    baseline={([yshift=-0.5ex]current bounding box.center)}]{
+    \foreach \t [count=\i] in {子, 丑, 寅, 卯, 辰, 巳, 午, 未, 申, 酉}
+        {\node[circle, draw, minimum size=0.6cm, inner sep=0pt] at (\i, 3) {\t};}
+    \foreach \t [count=\j] in {甲, 乙, 丙, 丁, 戊}
+        {\node[rectangle, draw, minimum size=0.6cm, inner sep=0pt] at (1.8*\j + 0.1, 0) {\t};}}}
+% 答案卷上寫 rank profile r_1, ..., r_15 的一列格子
+\def\rankrow{\tikz[x=2em, y=2em, baseline={([yshift=-0.5ex]current bounding box.center)}]{
+    \draw[step=1] (0, 0) grid (15, -1);
+    \foreach \j in {1, ..., 15} {\node at (\j - 0.5, 0.5) {$\j$};}
+    \node[left] at (0, 0.5) {$j$};
+    \node[left] at (0, -0.5) {$r_j$};}}
+% Fountain（G 的 columns 是 F_2^3 中均勻隨機的向量，可以是 0）的 graded tree：第 L 層（x = 2.6L）是收到 L 個 packets，
+% 頂點寫 rank、邊上寫機率，rank 到 3 或收到 4 個就停；每個頂點上面的子節點是 rank 加一；
+% 預填 4 個 ranks（f28、f7、f13、f21）與 4 個機率當提示；由 scratchpad 的 fountain_tree0.py 產生
+\def\fountaintree{\tikz[x=1cm, y=1cm, xscale=1/3, yscale=1/2,
+    baseline={([yshift=-0.5ex]current bounding box.center)}]{
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f0) at (7.8, 0.000) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f1) at (10.4, -0.850) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f2) at (10.4, -1.700) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f3) at (7.8, -1.275) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f4) at (5.2, -0.637) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f5) at (10.4, -2.550) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f6) at (10.4, -3.400) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f7) at (7.8, -2.975) {$2$};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f8) at (10.4, -4.250) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f9) at (10.4, -5.100) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f10) at (7.8, -4.675) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f11) at (5.2, -3.825) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f12) at (2.6, -2.231) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f13) at (10.4, -5.950) {$3$};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f14) at (10.4, -6.800) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f15) at (7.8, -6.375) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f16) at (10.4, -7.650) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f17) at (10.4, -8.500) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f18) at (7.8, -8.075) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f19) at (5.2, -7.225) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f20) at (10.4, -9.350) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f21) at (10.4, -10.200) {$1$};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f22) at (7.8, -9.775) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f23) at (10.4, -11.050) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f24) at (10.4, -11.900) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f25) at (7.8, -11.475) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f26) at (5.2, -10.625) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f27) at (2.6, -8.925) {};
+    \node[circle, draw, minimum size=0.4cm, inner sep=0pt] (f28) at (0.0, -5.578) {$0$};
+    \draw (f3) -- node[sloped, above] {} (f1);
+    \draw (f3) -- node[sloped, above] {} (f2);
+    \draw (f4) -- node[sloped, above] {} (f0);
+    \draw (f4) -- node[sloped, above] {} (f3);
+    \draw (f7) -- node[sloped, above] {} (f5);
+    \draw (f7) -- node[sloped, above] {} (f6);
+    \draw (f10) -- node[sloped, above] {} (f8);
+    \draw (f10) -- node[sloped, auto, '] {$1/4$} (f9);
+    \draw (f11) -- node[sloped, above] {} (f7);
+    \draw (f11) -- node[sloped, above] {} (f10);
+    \draw (f12) -- node[sloped, above] {} (f4);
+    \draw (f12) -- node[sloped, above] {} (f11);
+    \draw (f15) -- node[sloped, above] {} (f13);
+    \draw (f15) -- node[sloped, auto, '] {$1/2$} (f14);
+    \draw (f18) -- node[sloped, above] {} (f16);
+    \draw (f18) -- node[sloped, above] {} (f17);
+    \draw (f19) -- node[sloped, above] {$3/4$} (f15);
+    \draw (f19) -- node[sloped, above] {} (f18);
+    \draw (f22) -- node[sloped, above] {} (f20);
+    \draw (f22) -- node[sloped, above] {} (f21);
+    \draw (f25) -- node[sloped, above] {} (f23);
+    \draw (f25) -- node[sloped, above] {} (f24);
+    \draw (f26) -- node[sloped, above] {} (f22);
+    \draw (f26) -- node[sloped, above] {$1/8$} (f25);
+    \draw (f27) -- node[sloped, above] {} (f19);
+    \draw (f27) -- node[sloped, above] {} (f26);
+    \draw (f28) -- node[sloped, above] {} (f12);
+    \draw (f28) -- node[sloped, above] {} (f27);
+}}
+% Likelihood ratio、LLR、bias 換算表：三個 rows 依序是 \ell、L、\beta，十個 columns 各給一個值；題目卷與答案卷同一張表
+\def\lrtable{\tikz[x=1.6cm, y=0.9cm,
+    baseline={([yshift=-0.5ex]current bounding box.center)}]{
+    \draw[step=1] (0, 0) grid (10, 3);
+    \foreach \r/\t in {2/\ell, 1/L, 0/\beta}
+        {\node[left] at (0, \r + 0.5) {$\t$};}
+    \foreach \c/\r/\v in {1/2/{d_1 + 2}, 2/0/{1/(b_2 + 2)}, 3/1/{-b_3\ln2}, 4/2/{1/(d_4 + 2)},
+            5/0/{-\frac{b_5+1}{b_5+2}}, 6/1/{\ln(2d_6 + 1)}, 7/0/{(-1)^{a_7}}, 8/1/{-\ln3^{b_8+1}},
+            9/2/{d_9/4}, 10/1/{b_1 + 1}}
+        {\node at (\c - 0.5, \r + 0.5) {$\v$};}
+}}
+% 答案卷上印好的證明（1123 講義 CN 的 Bhattacharyya parameter 的上下界），學生替每個不等號分類；
+% 每個不等號只做一個動作，所以每個都恰好屬於一類；連接詞只用「所以」，不要寫出「取期望值」「開根號」之類會洩漏類別的字
+\def\jensenproof{\parbox[t]{0.9\linewidth}{\baselineskip=1.5em
+    令 $s$、$t$ 是 $\mathsf a$、$\mathsf b$ 選到的 BSC 的 Bhattacharyya parameters，
+    兩者獨立，$0 \le s, t \le 1$，$B(\mathsf a) = \mathbb E s$，$B(\mathsf b) = \mathbb E t$，而且
+    $B(\mathsf a \boxdot \mathsf b) = \mathbb E\bigl[\sqrt{s^2 + t^2 - s^2t^2}\bigr]$。
+
+    上界：$(s + t - st)^2 - (s^2 + t^2 - s^2t^2) = 2st(1 - s)(1 - t) \ge 0$，\\
+    所以 $\sqrt{s^2 + t^2 - s^2t^2} \le s + t - st$，所以
+    \[
+        B(\mathsf a \boxdot \mathsf b) \le \mathbb E[s + t - st]
+        = \mathbb E s + \mathbb E t - \mathbb E s \, \mathbb E t
+        = 1 - \bigl(1 - B(\mathsf a)\bigr)\bigl(1 - B(\mathsf b)\bigr).
+    \]
+    下界：$f(s) = \sqrt{t^2 + (1 - t^2)s^2}$ 滿足 $f''(s) = t^2(1 - t^2)/f(s)^3 \ge 0$，
+    所以 $\mathbb E\bigl[f(s) \bigm| t\bigr] \ge f\bigl(B(\mathsf a)\bigr)$；\\
+    $s$ 與 $t$ 對調也一樣，所以
+    \[
+        \begin{aligned}
+            B(\mathsf a \boxdot \mathsf b)
+            &= \mathbb E\Bigl[\mathbb E\bigl[f(s) \bigm| t\bigr]\Bigr]
+            \ge \mathbb E\Bigl[\sqrt{t^2 + (1 - t^2)B(\mathsf a)^2}\Bigr] \\
+            &\ge \sqrt{B(\mathsf b)^2 + \bigl(1 - B(\mathsf b)^2\bigr)B(\mathsf a)^2}
+            = \sqrt{1 - \bigl(1 - B(\mathsf a)^2\bigr)\bigl(1 - B(\mathsf b)^2\bigr)}.
+        \end{aligned}
+    \]
+    最後 $1 - \bigl(1 - B(\mathsf a)^2\bigr)\bigl(1 - B(\mathsf b)^2\bigr) - B(\mathsf a)^2
+    = B(\mathsf b)^2\bigl(1 - B(\mathsf a)^2\bigr) \ge 0$，
+    $\mathsf a$ 與 $\mathsf b$ 對調也一樣，所以
+    \[
+        \sqrt{1 - \bigl(1 - B(\mathsf a)^2\bigr)\bigl(1 - B(\mathsf b)^2\bigr)}
+        \ge \max\bigl(B(\mathsf a), B(\mathsf b)\bigr).
+    \]
+}}
+% F_9 上 [5, 3, 3] code 的 2D product code 收到的結果：已知的 9 格放學號雜湊的 h_1, ..., h_9，其餘留空；只印在答案卷上
+\def\rsgrid{\tikz[x=2.2em, y=2.2em,
+    baseline={([yshift=-0.5ex]current bounding box.center)}]{
+    \draw[step=1] (0, 0) grid (5, 5);
+    \foreach \i/\j/\v in {1/1/h_1, 2/3/h_2, 2/5/h_3, 3/2/h_4, 3/4/h_5, 3/5/h_6, 4/3/h_7, 5/2/h_8, 5/4/h_9}
+        {\node at (\j - 0.5, 5.5 - \i) {$\v$};}
+}}
+% F_11 上 C ⊗ C ⊗ D 的 3D product code 收到的結果（C 是上面的 [5, 3, 3]，D 是長度 3 的 SPC）：
+% 三個 5 × 5 的格子依序是 k = 1, 2, 3，已知的 18 格放 d_i 與 e_i（依 k、row、column 的順序交錯），其餘留空；只印在答案卷上；
+% 由 scratchpad 的 rs3d/pattern3d.py 找出：一開始只有 (i, j) = (5, 4) 的 tube 能解，平行地 peel 要 16 輪，任兩個方向都卡住
+\def\rsthree{\tikz[x=2.2em, y=2.2em,
+    baseline={([yshift=-0.5ex]current bounding box.center)}]{
+    \foreach \k in {1, 2, 3} {
+        \draw[step=1, shift={(6 * \k - 6, 0)}] (0, 0) grid (5, 5);
+        \node at (6 * \k - 3.5, 5.5) {$k = \k$};}
+    \foreach \i/\j/\k/\v in {1/1/1/d_1, 1/4/1/e_1, 2/2/1/d_2, 2/4/1/e_2, 3/5/1/d_3, 5/2/1/e_3,
+            1/3/2/d_4, 1/5/2/e_4, 2/1/2/d_5, 3/1/2/e_5, 3/4/2/d_6, 5/4/2/e_6,
+            3/2/3/d_7, 3/3/3/e_7, 4/1/3/d_8, 4/2/3/e_8, 5/3/3/d_9, 5/4/3/e_9}
+        {\node at (6 * \k - 6 + \j - 0.5, 5.5 - \i) {$\v$};}
+}}
+% F_64（ξ^6 = ξ^5 + ξ^2 + ξ + 1）的不完整 Zech table：每 16 個 j 一段，上列 ξ^j、下列 ξ^j + 1 = ξ^{Z(j)}；
+% 給的是 identities 能互相推出的那 36 個 j 去掉 cyclotomic coset C_13，空著的有 32 格；只印在答案卷上；
+% 由 scratchpad 的 zech_gen.py 產生
+\def\zechtable{\tikz[x=1em, y=1em,
+    baseline={([yshift=-0.5ex]current bounding box.center)}]{
+    \draw[shift={(0, 0.0)}] (0, 0) grid[xstep=2.5, ystep=1.8] (40.0, -3.6);
+    \node[left] at (0, -0.90) {$\xi^j$};
+    \node[left] at (0, -2.70) {$\xi^j + 1$};
+    \node at (1.25, -0.90) {$\xi^{1}$};
+    \node at (1.25, -2.70) {$\xi^{25}$};
+    \node at (3.75, -0.90) {$\xi^{2}$};
+    \node at (3.75, -2.70) {$\xi^{50}$};
+    \node at (6.25, -0.90) {$\xi^{3}$};
+    \node at (6.25, -2.70) {$\xi^{55}$};
+    \node at (8.75, -0.90) {$\xi^{4}$};
+    \node at (8.75, -2.70) {$\xi^{37}$};
+    \node at (11.25, -0.90) {$\xi^{5}$};
+    \node at (13.75, -0.90) {$\xi^{6}$};
+    \node at (13.75, -2.70) {$\xi^{47}$};
+    \node at (16.25, -0.90) {$\xi^{7}$};
+    \node at (18.75, -0.90) {$\xi^{8}$};
+    \node at (18.75, -2.70) {$\xi^{11}$};
+    \node at (21.25, -0.90) {$\xi^{9}$};
+    \node at (23.75, -0.90) {$\xi^{10}$};
+    \node at (26.25, -0.90) {$\xi^{11}$};
+    \node at (26.25, -2.70) {$\xi^{8}$};
+    \node at (28.75, -0.90) {$\xi^{12}$};
+    \node at (28.75, -2.70) {$\xi^{31}$};
+    \node at (31.25, -0.90) {$\xi^{13}$};
+    \node at (33.75, -0.90) {$\xi^{14}$};
+    \node at (36.25, -0.90) {$\xi^{15}$};
+    \node at (36.25, -2.70) {$\xi^{13}$};
+    \node at (38.75, -0.90) {$\xi^{16}$};
+    \node at (38.75, -2.70) {$\xi^{22}$};
+    \draw[shift={(0, -4.4)}] (0, 0) grid[xstep=2.5, ystep=1.8] (40.0, -3.6);
+    \node[left] at (0, -5.30) {$\xi^j$};
+    \node[left] at (0, -7.10) {$\xi^j + 1$};
+    \node at (1.25, -5.30) {$\xi^{17}$};
+    \node at (3.75, -5.30) {$\xi^{18}$};
+    \node at (6.25, -5.30) {$\xi^{19}$};
+    \node at (8.75, -5.30) {$\xi^{20}$};
+    \node at (11.25, -5.30) {$\xi^{21}$};
+    \node at (13.75, -5.30) {$\xi^{22}$};
+    \node at (13.75, -7.10) {$\xi^{16}$};
+    \node at (16.25, -5.30) {$\xi^{23}$};
+    \node at (18.75, -5.30) {$\xi^{24}$};
+    \node at (18.75, -7.10) {$\xi^{62}$};
+    \node at (21.25, -5.30) {$\xi^{25}$};
+    \node at (21.25, -7.10) {$\xi^{1}$};
+    \node at (23.75, -5.30) {$\xi^{26}$};
+    \node at (26.25, -5.30) {$\xi^{27}$};
+    \node at (28.75, -5.30) {$\xi^{28}$};
+    \node at (31.25, -5.30) {$\xi^{29}$};
+    \node at (33.75, -5.30) {$\xi^{30}$};
+    \node at (33.75, -7.10) {$\xi^{26}$};
+    \node at (36.25, -5.30) {$\xi^{31}$};
+    \node at (36.25, -7.10) {$\xi^{12}$};
+    \node at (38.75, -5.30) {$\xi^{32}$};
+    \node at (38.75, -7.10) {$\xi^{44}$};
+    \draw[shift={(0, -8.8)}] (0, 0) grid[xstep=2.5, ystep=1.8] (40.0, -3.6);
+    \node[left] at (0, -9.70) {$\xi^j$};
+    \node[left] at (0, -11.50) {$\xi^j + 1$};
+    \node at (1.25, -9.70) {$\xi^{33}$};
+    \node at (1.25, -11.50) {$\xi^{59}$};
+    \node at (3.75, -9.70) {$\xi^{34}$};
+    \node at (6.25, -9.70) {$\xi^{35}$};
+    \node at (8.75, -9.70) {$\xi^{36}$};
+    \node at (11.25, -9.70) {$\xi^{37}$};
+    \node at (11.25, -11.50) {$\xi^{4}$};
+    \node at (13.75, -9.70) {$\xi^{38}$};
+    \node at (16.25, -9.70) {$\xi^{39}$};
+    \node at (16.25, -11.50) {$\xi^{38}$};
+    \node at (18.75, -9.70) {$\xi^{40}$};
+    \node at (21.25, -9.70) {$\xi^{41}$};
+    \node at (23.75, -9.70) {$\xi^{42}$};
+    \node at (26.25, -9.70) {$\xi^{43}$};
+    \node at (28.75, -9.70) {$\xi^{44}$};
+    \node at (28.75, -11.50) {$\xi^{32}$};
+    \node at (31.25, -9.70) {$\xi^{45}$};
+    \node at (33.75, -9.70) {$\xi^{46}$};
+    \node at (36.25, -9.70) {$\xi^{47}$};
+    \node at (36.25, -11.50) {$\xi^{6}$};
+    \node at (38.75, -9.70) {$\xi^{48}$};
+    \node at (38.75, -11.50) {$\xi^{61}$};
+    \draw[shift={(0, -13.2)}] (0, 0) grid[xstep=2.5, ystep=1.8] (35.0, -3.6);
+    \node[left] at (0, -14.10) {$\xi^j$};
+    \node[left] at (0, -15.90) {$\xi^j + 1$};
+    \node at (1.25, -14.10) {$\xi^{49}$};
+    \node at (3.75, -14.10) {$\xi^{50}$};
+    \node at (3.75, -15.90) {$\xi^{2}$};
+    \node at (6.25, -14.10) {$\xi^{51}$};
+    \node at (6.25, -15.90) {$\xi^{19}$};
+    \node at (8.75, -14.10) {$\xi^{52}$};
+    \node at (11.25, -14.10) {$\xi^{53}$};
+    \node at (13.75, -14.10) {$\xi^{54}$};
+    \node at (16.25, -14.10) {$\xi^{55}$};
+    \node at (16.25, -15.90) {$\xi^{3}$};
+    \node at (18.75, -14.10) {$\xi^{56}$};
+    \node at (21.25, -14.10) {$\xi^{57}$};
+    \node at (21.25, -15.90) {$\xi^{41}$};
+    \node at (23.75, -14.10) {$\xi^{58}$};
+    \node at (26.25, -14.10) {$\xi^{59}$};
+    \node at (26.25, -15.90) {$\xi^{33}$};
+    \node at (28.75, -14.10) {$\xi^{60}$};
+    \node at (28.75, -15.90) {$\xi^{52}$};
+    \node at (31.25, -14.10) {$\xi^{61}$};
+    \node at (31.25, -15.90) {$\xi^{48}$};
+    \node at (33.75, -14.10) {$\xi^{62}$};
+    \node at (33.75, -15.90) {$\xi^{24}$};
+}}
+% RA code 的 Tanner graph 底圖：上排 u_1、u_2，中排 6 個 CNs（由左而右第 1–6 個），
+% 下排 x_1–x_6，x_j 放在第 j、j + 1 個 CN 之間
+\def\rablank{\tikz[x=0.8cm, y=1cm,
+    baseline={([yshift=-0.5ex]current bounding box.center)}]{
+    \foreach \i/\x in {1/3.5, 2/7}
+        {\node[circle, draw, minimum size=0.6cm, inner sep=0pt] at (\x, 1.8) {$u_\i$};}
+    \foreach \j in {1, ..., 6}
+        {\node[rectangle, draw, minimum size=0.6cm, inner sep=0pt] at (1.5 * \j, 0) {};
+         \node[circle, draw, minimum size=0.6cm, inner sep=0pt] at (1.5 * \j + 0.75, -1.5) {$x_\j$};}}}
+
+% Rate 1/2、memory 6 的 convolutional encoder：u_t 依序經過六個延遲格 D (d1)–(d6)，
+% 上下兩個加法器 (a1)、(a2) 往上、往下送出 x_t^{(1)}、x_t^{(2)}（左右兩側留給 taps）；\convnodes 只畫方形、圓圈與 u_t
+\def\convnodes{
+    \node[left] at (0.4, 0) {$u_t$};
+    \foreach \i in {1, ..., 6}
+        {\node[rectangle, draw, minimum width=0.5cm, minimum height=0.5cm] (d\i) at (2 * \i, 0) {$D$};}
+    \node[circle, draw, minimum size=0.5cm, inner sep=0pt] (a1) at (7, 1) {$+$};
+    \node[circle, draw, minimum size=0.5cm, inner sep=0pt] (a2) at (7, -1) {$+$};}
+% \convbase 再接上 shift register 與加法器的輸出 x_t^{(1)}、x_t^{(2)}；(t0)–(t6) 是 u_t、u_{t-1}、…、u_{t-6}
+\def\convbase{\convnodes
+    \foreach \i in {0, ..., 6} {\coordinate (t\i) at (2 * \i + 1, 0);}
+    \draw[->] (0.4, 0) -- (d1);
+    \foreach \i [evaluate=\i as \j using int(\i + 1)] in {1, ..., 5} {\draw[->] (d\i) -- (d\j);}
+    \draw (d6) -- (t6);
+    \draw[->] (a1) -- (7, 1.5) -- (14, 1.5) node[below] {$x_t^{(1)}$};
+    \draw[->] (a2) -- (7, -1.5) -- (14, -1.5) node[above] {$x_t^{(2)}$};}
+% 從 (t#1) 拉一條線到加法器 (a#2)：從 tap 垂直出發（out），七個 taps 進入加法器的角度（in）每 30° 一個，等角分布；
+% 曲線用 overlay，否則 Bézier 控制點（y 約 ±2.4）會被算進邊框，圖的上下多出空白
+\def\convtap#1#2{\fill (t#1) circle (2pt);
+    \ifnum#2=1 \edef\convin{\ifcase#1 180\or 210\or 240\or 270\or 300\or 330\or 0\fi}%
+        \draw[->, overlay] (t#1) to[out=90, in=\convin] (a1);
+    \else \edef\convin{\ifcase#1 180\or 150\or 120\or 90\or 60\or 30\or 0\fi}%
+        \draw[->, overlay] (t#1) to[out=-90, in=\convin] (a2);\fi}
+% 答案卷上的底圖：只給延遲格（方）與加法器（圓），作答的是之間的連線；看不見的 \path 留出輸出線的空間，下一題的題號才不會擠進來
+\def\convblank{\tikz[x=1cm, y=1cm,
+    baseline={([yshift=-0.5ex]current bounding box.center)}]{\convnodes \path (15, 1.5) (15, -1.5);}}
+
+% M = 8 的 SC decoder：第 r 列在 y = -r（y 的單位是 0.5cm），第 s 層（1–3）的 box k 佔第 2k、2k+1 列，
+% 左緣 x = 3.2s - 1.6、寬 1.8，用十字分成 2 x 2 格：上下兩列是兩個輸出（上面 CN、下面 VN），
+% 十字像 \boxplus 一樣不碰到外框，不然疊起來的 boxes 看起來像一張大表格，看不出巢狀關係；
+% 左格寫往右算出的 LLR（紅），右格寫往左傳回的 bit（綠）；層間連線「上一層第 a 列 / 這一層第 b 列」。
+% 三段連線都一樣（constant geometry）：b = 2a mod 7（a = 7 時 b = 7），也就是 3 個 bits 循環左移，
+% 像 FFT 的 j <<= 1。這樣接出來的 generator matrix 跟 1130 講義的畫法一樣是 F^{\otimes 3}，frozen 的位置不變
+\def\scwires{0/0, 1/2, 2/4, 3/6, 4/1, 5/3, 6/5, 7/7}
+\def\scbase{
+    \foreach \r in {0, ..., 7}
+        {\draw (9.8, -\r) -- (10.3, -\r) node[right] {$u_\r$};}
+    \foreach \s in {1, 2, 3}
+        {\foreach \k in {0, ..., 3}
+            {\draw (3.2 * \s - 1.6, -2 * \k + 0.45) rectangle (3.2 * \s + 0.2, -2 * \k - 1.45);
+             \draw (3.2 * \s - 0.5, -2 * \k + 0.2) -- (3.2 * \s - 0.5, -2 * \k - 1.2);
+             \draw (3.2 * \s - 1.45, -2 * \k - 0.5) -- (3.2 * \s + 0.05, -2 * \k - 0.5);}}
+    \foreach \a/\b in \scwires
+        {\draw (0.6, -\a) -- (0.8, -\a) -- (1.4, -\b) -- (1.6, -\b);}
+    \foreach \a/\b in \scwires
+        {\draw (3.4, -\a) -- (3.6, -\a) -- (4.6, -\b) -- (4.8, -\b);}
+    \foreach \a/\b in \scwires
+        {\draw (6.6, -\a) -- (6.8, -\a) -- (7.8, -\b) -- (8.0, -\b);}}
+% 題目卷：通道的 LLRs，紅字與綠字寫在格子裡（綠字只標 SC 會傳回的位置）
+\def\scfigure{\tikz[x=1cm, y=0.5cm, font=\footnotesize]{\scbase
+    \foreach \r/\v in {0/2.2, 1/1.5, 2/3.0, 3/-1.6, 4/0.4, 5/-1.4, 6/-1.9, 7/2.1}
+        {\node[left] at (0.6, -\r) {$\mathrm{LLR}_\r = {\color{red}\v}$};}
+    \foreach \s/\r/\v in {1/0/0.32, 1/1/$-$1.80, 1/2/$-$0.81, 1/3/$-$2.90, 1/4/$-$1.62, 1/5/$-$4.90,
+            1/6/$-$1.15, 1/7/3.70, 2/0/$-$0.21, 2/1/$-$1.30, 2/2/1.76, 2/3/$-$3.10,
+            2/4/0.40, 2/5/$-$1.96, 2/6/$-$2.53, 2/7/6.60, 3/0/$-$0.04, 3/1/0.19,
+            3/2/0.92, 3/3/$-$3.26, 3/4/$-$1.39, 3/5/$-$0.77, 3/6/$-$3.07, 3/7/9.70}
+        {\node[text=red] at (3.2 * \s - 1.05, -\r) {\v};}
+    \foreach \s/\r/\v in {1/0/1, 1/2/1, 1/4/1, 1/6/1, 2/0/0, 2/1/1, 2/2/1, 2/4/0,
+            2/5/1, 2/6/1, 3/0/0, 3/1/0, 3/2/0, 3/3/1, 3/4/0, 3/5/1,
+            3/6/1, 3/7/0}
+        {\node[text=green!50!black] at (3.2 * \s - 0.15, -\r) {\v};}}}
+% 答案卷：同一張圖，格子空著；橫向壓成 0.62 倍，讓第 106–107 題的兩張並排在同一列
+\def\scblank{\tikz[x=0.62cm, y=0.5cm, font=\footnotesize,
+    baseline={([yshift=-0.5ex]current bounding box.center)}]{\scbase
+    \foreach \r in {0, ..., 7} {\node[left] at (0.6, -\r) {$\mathrm{LLR}_\r$};}}}
+
+% 答案卷上的 trellis（1207 講義的 (1 + D + D^2, 1 + D^2) code，4 個資訊 bits 加 2 個 tail bits）：
+% 時間 t 在 x = t，state 00、01、10、11 由上而下在 y = 0、-1、-2、-3，branches 全畫成灰色虛線（上下留白讓兩列不會黏在一起），
+% 「t/a/b」是時間 t 到 t + 1 從第 a 列到第 b 列的 branch
+\def\trellisblank{\tikz[x=1.1cm, y=1cm, font=\footnotesize,
+    baseline={([yshift=-0.5ex]current bounding box.center)}]{
+    \path (0, 0.6) (0, -4.1);
+    \foreach \t/\a/\b in {0/0/0, 0/0/2, 1/0/0, 1/0/2, 1/2/1, 1/2/3, 2/0/0, 2/0/2, 2/1/0, 2/1/2,
+            2/2/1, 2/2/3, 2/3/1, 2/3/3, 3/0/0, 3/0/2, 3/1/0, 3/1/2, 3/2/1, 3/2/3, 3/3/1, 3/3/3,
+            4/0/0, 4/1/0, 4/2/1, 4/3/1, 5/0/0, 5/1/0}
+        {\draw[gray, dashed] (\t, -\a) -- (\t + 1, -\b);}
+    \foreach \t/\a in {0/0, 1/0, 1/2, 2/0, 2/1, 2/2, 2/3, 3/0, 3/1, 3/2, 3/3, 4/0, 4/1, 4/2, 4/3,
+            5/0, 5/1, 6/0}
+        {\fill[gray] (\t, -\a) circle (1.5pt);}
+    \foreach \l [count=\a from 0] in {00, 01, 10, 11} {\node[left] at (-0.1, -\a) {\l};}
+    \foreach \t in {0, ..., 6} {\node[gray] at (\t, -3.5) {\t};}}}
+
+% 3-regular bipartite graph：上排 1–7、下排 A–G，上排第 i 個連到下排第 i + d 個（mod 7，d 跑過 #1）。
+% \fanograph 的 d ∈ {0, 1, 3} 是 Fano plane 的 incidence graph（{0, 1, 3} 是 mod 7 的 perfect difference set）
+% #2 是下排節點的形狀：當作 Tanner graph（bit flipping）時 checks 畫正方形
+\def\circgraph#1#2{\tikz[x=1.1cm, y=1cm]{
+    \foreach \i in {0, ..., 6}
+        {\foreach \d in {#1}
+            {\pgfmathtruncatemacro\j{mod(\i + \d, 7)}
+             \draw (\i, 2) -- (\j, 0);}}
+    \foreach \l [count=\i from 0] in {1, 2, 3, 4, 5, 6, 7}
+        {\node[circle, draw, fill=white, minimum size=0.6cm, inner sep=0pt] at (\i, 2) {\l};}
+    \foreach \l [count=\i from 0] in {A, B, C, D, E, F, G}
+        {\node[#2, draw, fill=white, minimum size=0.6cm, inner sep=0pt] at (\i, 0) {\l};}}}
+\def\fanograph{\circgraph{0, 1, 3}{rectangle}}
+% 畫成電路圖的 3-regular bipartite graph（Möbius–Kantor graph，λ_2 = √3），1–8 與 A–H 是兩邊：
+% 頂點放在 16 × 16 的格點上，每條邊是只走 N、E、W、S 的路徑，交叉時水平的那條用半圓跳過，
+% 線再繞出 U 形把空的格點填掉（還剩 2 個），讓人得先把圖抄成 adjacency list 才能算
+\def\mazegraph{\tikz[x=0.55cm, y=0.55cm, line join=round]{
+    \draw (1, 2) -- (0, 2) -- (0, 10) -- (0.78, 10) arc[start angle=180, end angle=0, radius=0.22] -- (1.78, 10) arc[start angle=180, end angle=0, radius=0.22] -- (3, 10) -- (3, 13);
+    \draw (1, 2) -- (1, 6) -- (1.78, 6) arc[start angle=180, end angle=0, radius=0.22] -- (2.78, 6) arc[start angle=180, end angle=0, radius=0.22] -- (4.78, 6) arc[start angle=180, end angle=0, radius=0.22] -- (7.78, 6) arc[start angle=180, end angle=0, radius=0.22] -- (8.78, 6) arc[start angle=180, end angle=0, radius=0.22] -- (9.78, 6) arc[start angle=180, end angle=0, radius=0.22] -- (10.78, 6) arc[start angle=180, end angle=0, radius=0.22] -- (11.78, 6) arc[start angle=180, end angle=0, radius=0.22] -- (13, 6) -- (13, 9);
+    \draw (1, 2) -- (1, 1) -- (0, 1) -- (0, 0) -- (2, 0) -- (2, 1) -- (2.78, 1) arc[start angle=180, end angle=0, radius=0.22] -- (9, 1) -- (9, 2) -- (10, 2) -- (10, 3) -- (11, 3) -- (11, 2) -- (12, 2) -- (12, 1) -- (12.78, 1) arc[start angle=180, end angle=0, radius=0.22] -- (14, 1) -- (14, 0) -- (15, 0) -- (15, 2) -- (14, 2) -- (14, 3) -- (15, 3) -- (15, 4) -- (13, 4);
+    \draw (1, 12) -- (0, 12) -- (0, 11) -- (0.78, 11) arc[start angle=180, end angle=0, radius=0.22] -- (1.78, 11) arc[start angle=180, end angle=0, radius=0.22] -- (2.78, 11) arc[start angle=180, end angle=0, radius=0.22] -- (5, 11) -- (5, 5);
+    \draw (1, 12) -- (1, 13) -- (0, 13) -- (0, 15) -- (3, 15) -- (3, 14) -- (2, 14) -- (2, 13) -- (3, 13);
+    \draw (1, 12) -- (1, 7) -- (1.78, 7) arc[start angle=180, end angle=0, radius=0.22] -- (2.78, 7) arc[start angle=180, end angle=0, radius=0.22] -- (4.78, 7) arc[start angle=180, end angle=0, radius=0.22] -- (8, 7) -- (8, 4) -- (8.78, 4) arc[start angle=180, end angle=0, radius=0.22] -- (10, 4);
+    \draw (2, 9) -- (4, 9) -- (4, 10) -- (4.78, 10) arc[start angle=180, end angle=0, radius=0.22] -- (6, 10) -- (6, 9) -- (10, 9) -- (10, 4);
+    \draw (2, 9) -- (2, 12) -- (2.78, 12) arc[start angle=180, end angle=0, radius=0.22] -- (5.78, 12) arc[start angle=180, end angle=0, radius=0.22] -- (8.78, 12) arc[start angle=180, end angle=0, radius=0.22] -- (9.78, 12) arc[start angle=180, end angle=0, radius=0.22] -- (10.78, 12) arc[start angle=180, end angle=0, radius=0.22] -- (13, 12) -- (13, 13);
+    \draw (2, 9) -- (2, 2) -- (2.78, 2) arc[start angle=180, end angle=0, radius=0.22] -- (4, 2);
+    \draw (3, 4) -- (4, 4) -- (4, 5) -- (5, 5);
+    \draw (3, 4) -- (3, 8) -- (4.78, 8) arc[start angle=180, end angle=0, radius=0.22] -- (9.78, 8) arc[start angle=180, end angle=0, radius=0.22] -- (10.78, 8) arc[start angle=180, end angle=0, radius=0.22] -- (11.78, 8) arc[start angle=180, end angle=0, radius=0.22] -- (12.78, 8) arc[start angle=180, end angle=0, radius=0.22] -- (14, 8) -- (14, 12) -- (15, 12) -- (15, 13) -- (14, 13) -- (14, 14) -- (15, 14) -- (15, 15) -- (12, 15) -- (12, 14) -- (13, 14) -- (13, 13);
+    \draw (3, 4) -- (3, 0) -- (10, 0) -- (10, 1) -- (11, 1) -- (11, 0) -- (13, 0) -- (13, 3) -- (12, 3) -- (12, 4) -- (13, 4);
+    \draw (3, 13) -- (4, 13) -- (4, 15) -- (5, 15);
+    \draw (4, 2) -- (8, 2) -- (8, 3) -- (9, 3) -- (9, 7) -- (9.78, 7) arc[start angle=180, end angle=0, radius=0.22] -- (10.78, 7) arc[start angle=180, end angle=0, radius=0.22] -- (11.78, 7) arc[start angle=180, end angle=0, radius=0.22] -- (12.78, 7) arc[start angle=180, end angle=0, radius=0.22] -- (14, 7);
+    \draw (4, 2) -- (4, 3) -- (7, 3) -- (7, 4) -- (6, 4);
+    \draw (5, 5) -- (5, 4) -- (6, 4);
+    \draw (5, 15) -- (6, 15) -- (6, 11) -- (7, 11) -- (7, 10) -- (8, 10);
+    \draw (5, 15) -- (5, 13) -- (5.78, 13) arc[start angle=180, end angle=0, radius=0.22] -- (7, 13) -- (7, 15) -- (8, 15) -- (8, 13) -- (8.78, 13) arc[start angle=180, end angle=0, radius=0.22] -- (9.78, 13) arc[start angle=180, end angle=0, radius=0.22] -- (10.78, 13) arc[start angle=180, end angle=0, radius=0.22] -- (13, 13);
+    \draw (6, 4) -- (6, 5) -- (7.78, 5) arc[start angle=180, end angle=0, radius=0.22] -- (8.78, 5) arc[start angle=180, end angle=0, radius=0.22] -- (9.78, 5) arc[start angle=180, end angle=0, radius=0.22] -- (10.78, 5) arc[start angle=180, end angle=0, radius=0.22] -- (12, 5) -- (12, 9) -- (13, 9);
+    \draw (8, 10) -- (9, 10) -- (9, 14);
+    \draw (8, 10) -- (8, 11) -- (8.78, 11) arc[start angle=180, end angle=0, radius=0.22] -- (9.78, 11) arc[start angle=180, end angle=0, radius=0.22] -- (10.78, 11) arc[start angle=180, end angle=0, radius=0.22] -- (13.78, 11) arc[start angle=180, end angle=0, radius=0.22] -- (15, 11) -- (15, 7) -- (14, 7);
+    \draw (9, 14) -- (9.78, 14) arc[start angle=180, end angle=0, radius=0.22] -- (11, 14) -- (11, 4) -- (10, 4);
+    \draw (9, 14) -- (9, 15) -- (10, 15) -- (10, 10) -- (10.78, 10) arc[start angle=180, end angle=0, radius=0.22] -- (13, 10) -- (13, 9);
+    \draw (13, 4) -- (13, 5) -- (15, 5) -- (15, 6) -- (14, 6) -- (14, 7);
+    \node[circle, draw, fill=white, minimum size=0.42cm, inner sep=0pt, font=\small] at (4, 2) {1};
+    \node[circle, draw, fill=white, minimum size=0.42cm, inner sep=0pt, font=\small] at (13, 13) {2};
+    \node[circle, draw, fill=white, minimum size=0.42cm, inner sep=0pt, font=\small] at (13, 4) {3};
+    \node[circle, draw, fill=white, minimum size=0.42cm, inner sep=0pt, font=\small] at (3, 13) {4};
+    \node[circle, draw, fill=white, minimum size=0.42cm, inner sep=0pt, font=\small] at (5, 5) {5};
+    \node[circle, draw, fill=white, minimum size=0.42cm, inner sep=0pt, font=\small] at (10, 4) {6};
+    \node[circle, draw, fill=white, minimum size=0.42cm, inner sep=0pt, font=\small] at (13, 9) {7};
+    \node[circle, draw, fill=white, minimum size=0.42cm, inner sep=0pt, font=\small] at (8, 10) {8};
+    \node[circle, draw, fill=white, minimum size=0.42cm, inner sep=0pt, font=\small] at (2, 9) {A};
+    \node[circle, draw, fill=white, minimum size=0.42cm, inner sep=0pt, font=\small] at (6, 4) {B};
+    \node[circle, draw, fill=white, minimum size=0.42cm, inner sep=0pt, font=\small] at (1, 12) {C};
+    \node[circle, draw, fill=white, minimum size=0.42cm, inner sep=0pt, font=\small] at (1, 2) {D};
+    \node[circle, draw, fill=white, minimum size=0.42cm, inner sep=0pt, font=\small] at (9, 14) {E};
+    \node[circle, draw, fill=white, minimum size=0.42cm, inner sep=0pt, font=\small] at (14, 7) {F};
+    \node[circle, draw, fill=white, minimum size=0.42cm, inner sep=0pt, font=\small] at (3, 4) {G};
+    \node[circle, draw, fill=white, minimum size=0.42cm, inner sep=0pt, font=\small] at (5, 15) {H};
+}}
+% systematic [7, 4] Hamming code 的 Tanner graph：上排 bits 1–7（圓），下排 checks 甲、乙、丙（方），
+% 甲 = {1, 2, 4, 5}、乙 = {1, 3, 4, 6}、丙 = {2, 3, 4, 7}；由左往右的 list decoding 題用，
+% bits 上面的紅字是通道的 LLR L_1, ..., L_7
+\def\hammingtanner{\tikz[x=1.1cm, y=1cm]{
+    \foreach \c/\bits in {1/{0, 1, 3, 4}, 3/{0, 2, 3, 5}, 5/{1, 2, 3, 6}}
+        {\foreach \b in \bits {\draw (\b, 2) -- (\c, 0);}}
+    \foreach \l/\L [count=\i from 0] in {1/2.8, 2/3.0, 3/2.2, 4/-1.4, 5/-1.7, 6/1.9, 7/0.4}
+        {\node[circle, draw, fill=white, minimum size=0.6cm, inner sep=0pt] at (\i, 2) {\l};
+         \node[above, red] at (\i, 2.3) {$\L$};}
+    \foreach \c/\l in {1/甲, 3/乙, 5/丙}
+        {\node[draw, fill=white, minimum size=0.6cm, inner sep=0pt] at (\c, 0) {\l};}}}
+% 答案卷上 list decoding 的表：每一步一列，寫留下的兩條路徑與它們的 path metric
+\def\listtable{\tikz[x=1em, y=1.8em, baseline={([yshift=-0.5ex]current bounding box.center)}]{
+    \foreach \x in {0, 5, 10, 15, 20} {\draw (\x, 0) -- (\x, -7);}
+    \foreach \y in {0, ..., 7} {\draw (0, -\y) -- (20, -\y);}
+    \foreach \x/\t in {2.5/路徑, 7.5/path metric, 12.5/路徑, 17.5/path metric} {\node at (\x, 0.5) {\t};}
+    \foreach \t in {1, ..., 7} {\node[left] at (0, 0.5 - \t) {第 \t 步};}}}
+
+% spatially coupled 數獨：9 × 27，每 3 個 columns 一個 stack，連續 3 個 stacks 的 7 個 9 × 9 正方形都是數獨；只印在答案卷上
+% 給數由 scratchpad 的 sudoku/totex.py（seed 102，兩端 stacks 保留 0.9、0.6）產生
+\def\scsudoku{\tikz[x=1.6em, y=1.6em, baseline={([yshift=-0.5ex]current bounding box.center)}]{
+    \draw[very thin, step=1] (0, 0) grid (27, -9);
+    \foreach \x in {3, 6, ..., 24} {\draw[thick] (\x, 0) -- (\x, -9);}
+    \foreach \y in {3, 6} {\draw[thick] (0, -\y) -- (27, -\y);}
+    \draw[very thick] (0, 0) rectangle (27, -9);
+    \foreach \r/\c/\d in {%
+        0/0/1, 0/1/7, 0/2/9, 0/3/6, 0/6/4, 0/14/6, 0/18/7, 0/22/6, 0/24/4, 0/25/8, 0/26/5, 1/1/5,%
+        1/2/6, 1/3/9, 1/4/8, 1/5/4, 1/19/6, 1/21/4, 1/22/9, 1/23/8, 1/24/1, 1/25/7, 1/26/3, 2/0/3,%
+        2/1/8, 2/3/5, 2/4/1, 2/7/2, 2/15/6, 2/22/7, 2/23/5, 2/24/6, 2/25/2, 2/26/9, 3/0/8, 3/1/1,%
+        3/2/7, 3/5/2, 3/8/6, 3/9/1, 3/12/2, 3/16/9, 3/22/5, 3/23/4, 3/25/9, 3/26/6, 4/0/9, 4/1/6,%
+        4/2/3, 4/5/1, 4/8/4, 4/14/1, 4/18/3, 4/21/7, 4/23/1, 4/24/5, 4/25/4, 4/26/2, 5/0/4, 5/1/2,%
+        5/2/5, 5/3/3, 5/4/9, 5/5/6, 5/11/2, 5/18/2, 5/22/3, 5/25/1, 5/26/8, 6/0/7, 6/1/9, 6/2/1,%
+        6/3/2, 6/4/6, 6/11/1, 6/17/8, 6/21/5, 6/23/6, 6/24/8, 6/25/3, 6/26/4, 7/0/5, 7/1/4, 7/2/2,%
+        7/4/3, 7/5/8, 7/21/8, 7/24/9, 7/25/6, 7/26/7, 8/0/6, 8/1/3, 8/2/8, 8/3/7, 8/9/3, 8/11/6,%
+        8/12/7, 8/15/2, 8/21/9, 8/24/2, 8/25/5, 8/26/1%
+        } {\node at (\c + 0.5, -\r - 0.5) {\d};}}}
+% 是非題「哪些是這堂課的板書」的照片：固定寬度的格子，一列三張，上下留一點空；開頭的 \unskip\nobreak 讓題號不和照片分開，結尾的 \hfil 讓一列三張時不會太鬆
+\def\tfphoto#1{\unskip\nobreak\ \makebox[13em][l]{\raisebox{-0.5\height}[4.6em][4.6em]{\includegraphics[height=8em]{#1}}}\hfil}
+% 解析度 0.05 的「螢幕」：[0, 1] × [0, 0.5] 的 20 × 10 個像素，學生把曲線通過的像素塗黑
+\def\pixelscreen{\tikz[x=1.2em, y=1.2em, baseline={([yshift=-0.5ex]current bounding box.center)}]{
+    \draw[step=1] (0, 0) grid (20, 10);
+    \foreach \i/\l in {0/0, 2/0.1, 4/0.2, 6/0.3, 8/0.4, 10/0.5, 12/0.6, 14/0.7, 16/0.8, 18/0.9, 20/1}
+        {\node[below, font=\scriptsize] at (\i, 0) {$\l$};}
+    \foreach \i/\l in {0/0, 2/0.1, 4/0.2, 6/0.3, 8/0.4, 10/0.5}
+        {\node[left, font=\scriptsize] at (0, \i) {$\l$};}
+    \node[below=1.2em] at (10, 0) {$x$};
+    \node[left=2em] at (0, 5) {$y$};}}
+
+% 從 1213 模擬考搬過來、還沒改的題目：\mock 放在 \problemlabel{+}、\problem{...}、\Problem{...} 後面，
+% 題目卷上那一題變成藍色，改好之後拿掉 \mock 就回到黑色。
+% \mock 開一個 group，下一個 \problemlabel 的 \endmock 把它關掉：\color 不在 group 裡時每次都往
+% xdvipdfmx 的顏色堆疊推一層，兩百多題之後就 overflow，後面的換色全部被忽略
+\newif\ifmock
+\def\mock{\begingroup\global\mocktrue\color{blue}}
+\def\endmock{\ifmock\global\mockfalse\endgroup\fi}
+
+% 人名：\donor 每呼叫一次就依序插入下一個名字，寫成「\donor 用……」（後面留一個空格，
+% 否則中文字會被當成指令名稱的一部分；中英之間的空白由 xeCJK 自動補上）。
+% 名字取自 1213/donor.txt（不用重新爬），排除臺大之友、Anonymous 與模擬考用過的名字，
+% 去掉中文名後面的英文拼音、聯名改寫成「甲與乙」，隨機排列（seed 1636910513）後取前 50 個；
+% 用完再從 donor.txt 補。換題目時，題目裡原本的人名改成 \donor。
+\def\donorlist{
+    {柯梅婷}{廖幸華}{賴彥良}{HC}{游筑鈞}{邱宗凱}{TED C}{吳文宏}
+    {翁煥庭}{江昶勳}{豐邑建設股份有限公司}{黃詣典}{劉美雪}{林詩偉}{吳興國}{高甫仁}
+    {湯惟新}{林子翔}{皇輝國際股份有限公司}{陳詩晴}{林榮泉}{陳蕙珊}{黃守良}{許綾真}
+    {陳信志}{劉大祥}{林子堯}{陳永泰公益信託}{陳彥劦}{康淳科技股份有限公司}{陳錦源}{盧明曉}
+    {黃翠玲}{沈元祥}{顏敬哲}{陳由常}{良盟塑膠股份有限公司}{趙心屏}{張妙妃}{王亮勛}
+    {江政鴻}{劉芳妤}{王克中}{台灣造園景觀學會}{姚立倫}{張登翔}{何秀婷}{謝玠揚}
+    {楊孟儒}{歐昭德}}
+\def\donor{\expandafter\donorpop\donorlist\donorend}
+\def\donorpop#1#2\donorend{#1\gdef\donorlist{#2}}
+
+% EXIT chart（答案卷某一頁的背景）：(λ, ρ) = (0.25x + 0.75x^3, 0.5x^6 + 0.5x^7)，ε = 0.337，不告訴學生。
+% 曲線的座標放在 exit-curve.dat（每 0.001 一個點），從 1214/ 編譯時讀得到。
+% 全頁 overlay（remember picture，要編譯兩次），用 blend mode=difference 疊在答案卷上：
+% 白紙上看到的灰階是 1 減去這裡的灰階，所以格線用接近黑的顏色，印出來才淡。
+% pgf 的 xetex（dvipdfmx）driver 沒有實作 blend mode=difference，這裡照 pgfsys-common-pdf.def 自己加 ExtGState
+\makeatletter
+\tikzset{diff blend/.code={%
+    \pgfutil@addpdfresource@extgs{/GSDiff << /BM /Difference >>}%
+    \pgfsysprotocol@literal{/GSDiff gs}}}
+\makeatother
+\def\exitchart{\tikz[remember picture, overlay]{
+    \begin{scope}[shift={([xshift=15mm, yshift=18mm]current page.south west)},
+            x=528.571mm, y=757.143mm, diff blend, font=\small]
+        \draw[black!92, line width=0.2pt, step=0.005] (0, 0) grid (0.35, 0.35);
+        \draw[black!80, line width=0.4pt, step=0.05] (0, 0) grid (0.35, 0.35);
+        \foreach \v in {0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35}
+            {\node[black!30, below] at (\v, 0) {\v};
+             \node[black!30, left] at (0, \v) {\v};}
+        \node[black!30, below=4mm] at (0.175, 0) {$x_\ell$};
+        \node[black!30, left=6mm, rotate=90, anchor=south] at (0, 0.175) {$x_{\ell+1}$};
+        \draw[black!25, line width=0.6pt] (0, 0) -- (0.35, 0.35);
+        \draw[black!25, line width=0.6pt] plot file {exit-curve.dat};
+        \fill[black!25] (0.337, 0.337) circle (0.8mm) node[above left] {$x_0$};
+    \end{scope}}}
+
+% 每一頁最底層先鋪一張不透明的白底：PDF 的 page group 一開始是透明的，
+% 沒有白底的話 difference 在空白處只會顯示原色
+\usepackage{eso-pic}
+\AddToShipoutPictureBG{\AtPageLowerLeft{\textcolor{white}{\rule{\paperwidth}{\paperheight}}}}
+
+\begin{document}
+
+\baselineskip=1.5em plus0.5em
+\lineskip=0.5em plus0.5em
+\parskip=1em
+\parindent=0pt
+
+錯誤更正碼期末考題目卷。
+考試時間 09:30--12:00，全程可以使用 991 及更弱的計算機。
+後九十分鐘開放紙本資料，
+最後三十分鐘開放網路與 AI（手機、平板、筆電皆可）。
+請不要從真人（尤其是你的同學）得到幫助，
+所以通訊軟體、社群網站、共享 Google Docs、類似的功能都不能用，
+共用 AI 訂閱帳號（導致互相看得到對話紀錄）當然也在禁止之列。
+題目卷不回收，答案寫在答案卷上。
+除非特別註明，每個題號一分，全對才給分，答錯不倒扣。
+超過一分的題目，扣到零分為止，請踴躍作答。
+最高分會線性（linear，非 affine）調分到滿分。
+有容許誤差的題目，用科學記號作答（6.02E-23），並請注意有效位數的要求。
+
+\problem{5} % 1
+    姓名（每張紙的兩個左上角都要）
+%
+\problem{5} % 2
+    學號（每張紙的兩個左上角都要）
+%
+\problem{5} % 3
+    學號裡的字母去掉，剩下的數字當作一十進制數。
+    乘以 $432143211$ 之後模 $10^9$，令結果為 $N$，
+    在答案卷上寫 $N$，若不足九位，前面補零。
+    如果這邊算錯導致後面跟著錯，你只會損失這題的一分。
+    如果故意回答好算的數字或同學的數字，後面的題目就不會按照錯的 $N$ 給分。
+
+\problem{5} % 4
+    令向量 $a_1a_2\dotsm a_9$ 是 $N$ 的每一位模 $2$ 的結果，
+    令 $\bar a_i \coloneqq 1 - a_i \in \{0, 1\}$。
+    請寫下 $\bar a_1 \bar a_2\dotsm \bar a_9$。
+%
+\problem{5} % 5
+    令向量 $b_1b_2\dotsm b_9$ 是 $N$ 的每一位模 $3$ 的結果，
+    令 $\bar b_i \coloneqq 1 - b_i \in \FF_3$。
+    請寫下 $\bar b_1 \bar b_2\dotsm \bar b_9$。
+%
+\problem{5} % 6
+    令向量 $c_1c_2\dotsm c_9$ 是 $N$ 的每一位模 $4$ 後，
+    $2$ 換成 $\gamma$、$3$ 換成 $\bar\gamma$ 的結果，
+    令 $\bar c_i \coloneqq 1 - c_i \in \FF_4$。
+    請寫下 $\bar c_1 \bar c_2\dotsm \bar c_9$。
+%
+\problem{5} % 7
+    令向量 $d_1d_2\dotsm d_9$ 是 $N$ 的每一位模 $5$ 後的結果，
+    令 $\bar d_i \coloneqq 1 - d_i \in \FF_5$。
+    請寫下 $\bar d_1 \bar d_2\dotsm \bar d_9$。
+%
+\problem{5} % 8
+    令向量 $e_1e_2\dotsm e_9$ 是 $N$ 的每一位模 $7$ 的結果，
+    令 $\bar e_i \coloneqq 1 - e_i \in \FF_7$。
+    請寫下 $\bar e_1 \bar e_2\dotsm \bar e_9$。
+% 例：N = 859150383 時 e = 152150313，答 036031505。
+%
+\problem{5} % 9
+    令向量 $f_1f_2\dotsm f_9$ 是 $N$ 的每一位模 $8$ 後，
+    把不是 $0$ 的 $k$ 換成 $\zeta^k$ 的結果，
+    其中 $\zeta \in \FF_8$ 滿足 $\zeta^3 = \zeta + 1$。
+    令 $\bar f_i \coloneqq 1 - f_i \in \FF_8$。
+    請用 $0$ 或 $\zeta^j$（$0 \le j \le 6$）的形式寫下 $\bar f_1, \bar f_2, \dots, \bar f_9$。
+% 1 - ζ^k = 1 + ζ^k = ζ^{Z(k)}，要先把 ζ^k 展開成 1、ζ、ζ^2 的組合（ζ^7 = 1，所以 7 對到 1 - 1 = 0）。
+% 每一位模 8 的結果 0, 1, ..., 7 依序答 ζ^0, ζ^3, ζ^6, ζ^1, ζ^5, ζ^4, ζ^2, 0。
+% 例：N = 859150383 時 f = 0, ζ^5, ζ^1, ζ^1, ζ^5, 0, ζ^3, 0, ζ^3，
+% 答 ζ^0, ζ^4, ζ^3, ζ^3, ζ^4, ζ^0, ζ^1, ζ^0, ζ^1。
+%
+\problem{5} % 10
+    令向量 $h_1h_2\dotsm h_9$ 是 $N$ 的每一位模 $9$ 後，
+    把不是 $0$ 的 $k$ 換成 $\theta^k$ 的結果，
+    其中 $\theta \in \FF_9$ 滿足 $\theta^2 = \theta + 1$。
+    令 $\bar h_i \coloneqq 1 - h_i \in \FF_9$。
+    請用 $0$ 或 $\theta^j$（$0 \le j \le 7$）的形式寫下 $\bar h_1, \bar h_2, \dots, \bar h_9$。
+% θ 的 order 是 8（θ^4 = -1）：θ^0, ..., θ^7 = 1, θ, θ + 1, 2θ + 1, 2, 2θ, 2θ + 2, θ + 2，θ^8 = 1，所以 8 對到 1 - 1 = 0。
+% 每一位模 9 的結果 0, 1, ..., 8 依序答 θ^0, θ^3, θ^5, θ^1, θ^4, θ^2, θ^7, θ^6, 0。
+% 例：N = 859150383 時 h = θ^8, θ^5, 0, θ^1, θ^5, 0, θ^3, θ^8, θ^3，
+% 答 0, θ^2, θ^0, θ^3, θ^2, θ^0, θ^1, 0, θ^1。
+
+% 題目從這裡開始，依考試順序排列；答案寫在題目下方的註解，以 % Ans: 開頭。
+% 是非題的格式：
+% \nextten
+% \problemlabel{+}
+%     是非題：第 $\tfbase + i$ 題，
+%     敘述為真答 $\bar a_i$，敘述為假答 $a_i$。
+% （用 a_i 或 c_i：特徵 2 時 1 - x ≠ x；F_3 的 b_i = 2、F_5 的 d_i = 3 會讓 \bar 與不加 \bar 相同）
+% \problem{3}
+%     （敘述）
+% % Ans: T，答 \bar a_1。
+
+
+\problemlabel{+}
+    Waterfall 跟 error floor 的世紀大對決：固定一個 code，當 channel 越變越好時（例如把天線功率調高），
+    block error 理論上會越來越好，但有些 code 進步的速度比另一些 code 快，
+    那麼快的就叫 waterfall，慢的叫 error floor。
+    這組題目用 Mondelli--Hassani--Urbanke 2016 的技巧證明 polar codes 在 waterfall 那邊。
+    記得這些 notations，code 的長度是 $2^n$，$W^{110} = ((W^+)^+)^-$，
+    Bhattacharyya parameter 滿足 $B(W^+) = B(W)^2$ 與 $B(W)\sqrt{2 - B(W)^2} \le B(W^-) \le 2B(W) - B(W)^2$，
+    $\Ha(u)$ 是 $u$ 的 Hamming weight。
+%
+\problem{10} % 11 % 1130
+    證明 $B(W^u) \ge B(W)^{2^{\Ha(u)}}$。寫出歸納法的關鍵步。
+% Ans: 對 u 的前綴歸納：若前綴有 j 個 1 時 B ≥ B(W)^{2^j}，
+% 接 0：B(V^-) ≥ B(V)√(2 - B(V)^2) ≥ B(V) ≥ B(W)^{2^j}；接 1：B(V^+) = B(V)^2 ≥ B(W)^{2^{j+1}}。
+% 意思是 - 不會讓 B 變小，只有 + 會。
+%
+\problem{11} % 12 % 1130
+    假設 channels $W, V$ 滿足 $B(W) = B(V)^2$。
+    證明對每個 $u$ 都有 $B(W^u) \le B(V^u)^2$。
+    寫出歸納法的關鍵步。本題兩分。
+\problem{18} % 13 % 1130
+    假設 $B(W) = B(V)^r$，其中 $r \ge 2$，
+    注意到 $2 - x^r \le (2 - x^2)^{r/2}$（不用證）。
+    證明 $B(W^u) \le B(V^u)^r$。本題兩分。
+% Ans: 對 u 的前綴歸納，空字串時就是 B(W) = B(V)^r。設 x = B(V^u)、b = B(W^u) ≤ x^r。
+% 接 1（+）：B(W^{u1}) = b^2 ≤ x^{2r} = B(V^{u1})^r。
+% 接 0（-）：2t - t^2 在 [0, 1] 遞增，所以 B(W^{u0}) ≤ 2b - b^2 ≤ 2x^r - x^{2r} = x^r(2 - x^r)
+% ≤ x^r(2 - x^2)^{r/2} = (x√(2 - x^2))^r ≤ B(V^{u0})^r。
+% 提示的不等式：令 t = x^2、s = r/2 ≥ 1，h(t) = (2 - t)^s + t^s - 2，h(1) = 0，
+% h'(t) = s(t^{s-1} - (2 - t)^{s-1}) ≤ 0（因為 t ≤ 2 - t），所以 h(t) ≥ h(1) = 0。
+% r ≥ 2 不能拿掉：x → 0 時那一步要 2 ≤ 2^{r/2}；V 是 BSC、W 是 BEC 時上下界都是緊的。
+%
+\problem{15} % 14 % 1130
+    為了設計最終要用在 $W$ 上的 polar code，
+    先在比較差的 $V$ 上選出 information set $A$
+    \[ A = \{ u : B(V^u) \le \delta \} \]
+    證明 $P_e(W) \le 2^n\delta^r$。
+    提示：使用 $P_e(W) \le \sum_{u\in A} B(W^u)$。
+% Ans: 由上一題 B(W^u) ≤ B(V^u)^r，而 u ∈ A 時 B(V^u) ≤ δ，所以每一項都 ≤ δ^r，共 |A| ≤ 2^n 項。
+% 也可以寫成 P_e(W) ≤ Σ_{u∈A} B(V^u)^r ≤ (Σ_{u∈A} B(V^u))^r：設計時的 union bound 的 r 次方。
+% channel 變好時 r 變大，δ^r 掉得很快，這就是 polar codes 沒有 error floor。
+
+\problemlabel{+}
+    證明下面兩個 degradation，每一步都要在快被換掉的位元底下畫線。
+%
+\problem{9} % 15 % 1130 週一作業
+    對任意 BMS channel $W$，$W^{001001} \preccurlyeq W^{100110}$。
+% Ans: 已知（1130 週一作業，對任意 BMS channel V）：第 2 題 V^0 ≼ V^1；
+% 第 3 題 若 V ≼ U 則 V^- ≼ U^-、V^+ ≼ U^+；第 4 題 V^{01} ≼ V^{10}；≼ 有遞移性（把兩個 Q 串起來）。
+% 001001 ≼ 010001：第 4 題用在 V = W^0，再用第 3 題接上 001。
+% 010001 ≼ 100001：第 4 題用在 V = W，再用第 3 題接上 0001。
+% 100001 ≼ 100010：第 4 題用在 V = W^{1000}。
+% 100010 ≼ 100110：第 2 題用在 V = W^{100}，得 W^{1000} ≼ W^{1001}，再用第 3 題接上 0。最後用遞移性。
+% 畫線的寫法（[ ] 是畫線的位元）：0[01]001 ≼ [01]0001 ≼ 1000[01] ≼ 100[0]10 ≼ 100110。
+% 其他順序也對，例如 001[0]01 ≼ 0[01]101 ≼ [01]0101 ≼ 1001[01] ≼ 100110。
+% 最少四步：1 多一個，要一次第 2 題；第 4 題只會把 1 往左移，原本第 3 位的 1 只能移到第 1 位（兩次），
+% 第 6 位的 1 至少要移一格（一次）。scratchpad 的 degrade_bfs.py 驗證過最短是 4 步。
+% 檢查：前綴的 1 的個數 001001 是 0, 0, 1, 1, 1, 2，100110 是 1, 1, 1, 2, 3, 3（第 5 題的必要條件）。
+%
+\problem{10} % 16 % 1130 週一作業
+    對任意 BEC $W$，$W^{0011000} \preccurlyeq W^{1000111}$。本題兩分。
+% Ans: 除了第 2–4 題（對任意 BMS channel），BEC 還有第 6 題的 V^{100} ≼ V^{011}（V 是 BEC）；W^x 仍是 BEC。
+% 0011000 ≼ 0011001：第 2 題用在 V = W^{001100}。
+% 0011001 ≼ 0101001：第 4 題用在 V = W^0，再用第 3 題接上 1001。
+% 0101001 ≼ 1001001：第 4 題用在 V = W，再用第 3 題接上 01001。
+% 1001001 ≼ 1000111：第 6 題用在 V = W^{100}，再用第 3 題接上 1。最後用遞移性。
+% 畫線的寫法（[ ] 是畫線的位元）：001100[0] ≼ 0[01]1001 ≼ [01]01001 ≼ 100[100]1 ≼ 1000111。
+% 窮舉驗證過最短是 4 步，其他 4 步的順序也對。
+% 前綴的 1 的個數 0011000 是 0, 0, 1, 2, 2, 2, 2，1000111 是 1, 1, 1, 1, 2, 3, 4，第四位就不滿足第 5 題的條件，
+% 所以只用第 2–4 題推不出來，必須用到 BEC 才成立的第 6 題。
+% 第 6 題的另一條 V^{0110} ≼ V^{1001} 題目沒有給，不能用。
+
+\problemlabel{+}
+    令 $n = 63$，$\xi$ 是 $\FF_{64}$ 的 primitive element，
+    $C_a = \{a, 2a, 4a, \ldots\}$ 是 $a$ 所在的 cyclotomic coset，
+    $\CCC$ 是用根 $Z = C_1 \cup C_{13} \cup C_{27}$ 造出來的 BCH code。
+\problem{8} % 17 % 1102
+    由小到大寫出 $Z$ 的所有元素。
+% Ans: 1, 2, 4, 8, 13, 16, 19, 26, 27, 32, 38, 41, 45, 52, 54：
+% C_1 = {1, 2, 4, 8, 16, 32}、C_13 = {13, 26, 52, 41, 19, 38}、C_27 = {27, 54, 45}。
+\problem{2} % 18 % 1102
+    \donor 只數連續的 zeros，發現距離下界 $d(\CCC) \geq 3$。他看到的是哪些 zeros？寫一組答案就好。
+% Ans: 3，(b, L) = (1, 2) 或 (26, 2)：Z 裡連續的只有 1, 2 與 26, 27。
+\problem{2} % 19 % 1102
+    \donor 只看等差的 zeros，發現距離下界 $d(\CCC) \ge 4$。他看到的是哪些 zeros？寫一組答案就好。
+% Ans: 4，例如 (b, c_1, L) = (2, 25, 3)：2, 27, 52；或 (16, 11, 3)、(19, 13, 3)、(54, 11, 3)。
+% 不論 c_1 是多少，Z 裡最長的等差段都只有 3 項（電腦檢查過）。
+\problem{4} % 20 % 1102 週一作業
+    \donor 檢查了完整版的 Hartmann–Tzeng bound，發現 $d(\CCC) \ge 5$？他看到的是哪些 zeros？寫一組答案就好。
+% Ans: 5，例如 (b, c_1, c_2, L, R) = (54, 11, 25, 2, 3)：{54, 2}、{16, 27}、{41, 52}；
+% 或 (1, 26, 44, 2, 3)、(2, 25, 52, 3, 2)，L + R = 5 的組合共 48 個。
+% 真正的 d 也是 5（對 dual code 用 MacWilliams identity 算 weight enumerator），所以 L + R = 6 不可能。
+% 同樣 3 → 4 → 5 的還有 C_5 ∪ C_11 ∪ C_27、C_9 ∪ C_11 ∪ C_31、C_9 ∪ C_13 ∪ C_23；n = 31 只有 1102 額外練習的 C_1 ∪ C_15（與 C_3 ∪ C_7 等價）。
+
+\problemlabel{+}
+    用 $x (1 - x) (2x - 1)^2 \geq 0$ 這種「逐項顯然」的形式
+    證明下面的多項式在 $0 \le x \le 1$ 時都 $\ge 0$。
+%
+\problem{4} % 21 % 1109
+    $-4x^3 + 8x^2 - 5x + 1$
+% Ans: (1 - x)(2x - 1)^2；1 - x >= 0，平方 >= 0。
+%
+\problem{4} % 22 % 1109
+    $-x^4 + 5x^3 - 7x^2 + 3x$
+% Ans: x(3 - x)(1 - x)^2；x >= 0，3 - x > 0，平方 >= 0。
+%
+\problem{5} % 23 % 1109
+    $-x^4 - 2x^3 + x^2 + 2x$
+% Ans: x(1 - x)(x + 1)(x + 2)；x >= 0，1 - x >= 0，x + 1 與 x + 2 都 > 0。
+%
+\problem{4} % 24 % 1109
+    $-9x^4 + 30x^3 - 28x^2 + 8x$
+% Ans: x(2 - x)(3x - 2)^2；x >= 0，2 - x > 0，平方 >= 0。
+%
+\problem{5} % 25 % 1109
+    $4x^4 - 16x^3 + 21x^2 - 11x + 2$
+% Ans: (2x - 1)^2(x - 1)(x - 2)；平方 >= 0，x - 1 <= 0，x - 2 < 0。
+%
+\problem{6} % 26 % 1109
+    $-x^6 + 6x^5 - 15x^4 + 19x^3 - 12x^2 + 3x$
+% Ans: x(1 - x)^3(x^2 - 3x + 3)；x >= 0，(1 - x)^3 >= 0，x^2 - 3x + 3 = (x - 3/2)^2 + 3/4 > 0。
+
+\problem{13} % 27 % 1207
+    \donor 在下面畫了一個 convolutional encoder。
+    寫出它的 generator polynomials $g_1(D)$ 與 $g_2(D)$。
+    \begin{center}
+        \tikz[x=1cm, y=1cm]{\convbase
+            \convtap{0}{1} \convtap{3}{1} \convtap{4}{1} \convtap{6}{1}
+            \convtap{0}{2} \convtap{1}{2} \convtap{2}{2} \convtap{5}{2} \convtap{6}{2}}
+    \end{center}
+% Ans: g_1(D) = 1 + D^3 + D^4 + D^6，g_2(D) = 1 + D + D^2 + D^5 + D^6。
+
+\problemlabel{+}
+    \donor 在網路上發現下面這行 Python 程式碼。
+{\small
+\begin{verbatim}
+G = lambda n: [[int(i & j == j) for j in range(2 ** n)] for i in range(2 ** n)]
+\end{verbatim}
+}
+%
+\problem{22} % 28 % 1130
+    這行程式碼在做什麼？用約二十字說明，本題兩分。
+% Ans: G(n) 是 2^n × 2^n 的 0/1 矩陣，(i, j) entry 是 1 當且僅當 j 的二進位的 1 都在 i 的 1 的位置上（j ⊆ i），
+% 也就是 polar kernel F = [[1, 0], [1, 1]] 的 F^{⊗n}，印出來是 Sierpinski triangle；
+% 第 i 個 row 的 weight 是 2^{Ha(i)}。
+% Python 的 & 比 == 優先，所以 i & j == j 是 (i & j) == j（C 語言剛好相反）。
+% 由 Lucas 定理，它也等於 Pascal 三角形 mod 2：comb(i, j) % 2（scratchpad 上驗證過 n = 4）。
+%
+\problem{2} % 29 % 1130
+    它產生的矩陣出現在哪一天的講義？
+% Ans: 1130（polar codes 的 F^{⊗n}，講義用 kron_power 算）。
+
+\problemlabel{+}
+    令 $\varepsilon = 0.5d_8e_9 = \frac{5d_8e_9}{1000}$。
+    考慮 $\lambda(x) = 0.5x + 0.5x^2$、$\rho(x) = 0.25x^2 + 0.5x^3 + 0.25x^4$ 的 irregular LDPC codes
+    在 $\BEC(\varepsilon)$ 上的 density evolution，
+    $x_\ell$ 是第 $\ell$ 輪 VN 送出 erasure 的機率，$x_0 = \varepsilon$。
+    建議用 991 的完整精度往下算才不會掉精度，但寫答案可以只留三位。
+    可以試著先把 $\lambda(x)$ 與 $\rho(x)$ 改寫成好計算的樣子，但不改寫也只是慢一點而已。
+% 遞迴 x_{l+1} = ε λ(1 - ρ(1 - x_l))。λ(y) = y(1 + y)/2、ρ(z) = (z(1 + z)/2)^2 都可以因式分解，
+% 看出來的話每一輪只要 z = 1 - x，s = z(1 + z)/2，y = 1 - s^2，x' = ε y(1 + y)/2，按計算機很快。
+% Threshold 0.55925（不是 stability 的 2/3），ε ∈ [0.500, 0.546] 都在它下面，x_l 慢慢降到 0；rate 0.38。
+% 只接受正確的三位：35 種 ε 的答案四捨五入到三位都不一樣，ε 差 0.001 時十個答案都不同（dx_l/dε ≥ 1.3）。
+% 要用完整精度：每一步先四捨五入到四位雖然最多只差 0.00014，但 350 個答案中有 20 個的第三位會變
+% （有的值離進位邊界只有 0.000002）；每一步四捨五入到三位則有 80 個會變。答案依 ε 而定：
+% python3 -c "e = 0.5 + d8/100 + e9/1000; x = e
+% for l in range(10): s = (1 - x)*(2 - x)/2; y = 1 - s*s; x = e*y*(1 + y)/2; print(round(x, 3))"
+% 例：N = 859150383（d_8 = 3、e_9 = 3）時 ε = 0.533，
+% 0.443 0.392 0.357 0.331 0.310 0.292 0.276 0.262 0.249 0.237。
+% 下面的 Ans 是 ε = 0.500 的值；ε = 0.546 時是
+% 0.460 0.413 0.381 0.357 0.339 0.324 0.311 0.300 0.291 0.282。
+%
+\problem{3} % 30 % 1116
+    $x_1$
+% Ans（ε = 0.500）: 0.399（0.399475）
+%
+\problem{3} % 31 % 1116
+    $x_2$
+% Ans（ε = 0.500）: 0.340（0.340119）
+%
+\problem{3} % 32 % 1116
+    $x_3$
+% Ans（ε = 0.500）: 0.298（0.297540）
+%
+\problem{3} % 33 % 1116
+    $x_4$
+% Ans（ε = 0.500）: 0.264（0.263798）
+%
+\problem{3} % 34 % 1116
+    $x_5$
+% Ans（ε = 0.500）: 0.235（0.235372）
+%
+\problem{3} % 35 % 1116
+    $x_6$
+% Ans（ε = 0.500）: 0.210（0.210432）
+%
+\problem{3} % 36 % 1116
+    $x_7$
+% Ans（ε = 0.500）: 0.188（0.187935）
+%
+\problem{3} % 37 % 1116
+    $x_8$
+% Ans（ε = 0.500）: 0.167（0.167257）
+%
+\problem{3} % 38 % 1116
+    $x_9$
+% Ans（ε = 0.500）: 0.148（0.148032）
+%
+\problem{3} % 39 % 1116
+    $x_{10}$
+% Ans（ε = 0.500）: 0.130（0.130056）
+
+\problem{14} % 40 % 1109
+    左下圖是在講什麼？回答關鍵字就好。
+    \begin{center}
+        \includegraphics[height=2cm]{edge-graph-cycles-and-product-grid.jpeg}\quad
+        \includegraphics[height=2cm]{degrading-w-by-q.jpeg}
+    \end{center}
+% Ans: 兩個 SPC 的 product code 上 peeling 卡住的 erasure patterns（stopping sets）。
+% 上面兩個矩陣：紅線把同一個 row 或同一個 column 的兩個 e 連起來，
+% 每個含有 e 的 row 與 column 都恰好有兩個 e，沒有 check 恰好含一個 e，peeling 一步也動不了。
+% 把 rows 與 columns 當作 vertices、每個 bit 當作連接它的 row 與 column 的 edge，這些 e 就是 cycles：
+% 左邊長度 6（3 個 rows、3 個 columns），右邊長度 10（5 個 rows、5 個 columns），都不含矩形。
+% 下面的紅色橢圓圈出兩個 rows 與兩個 columns：矩形的四個角是最短的 cycle（長度 4，就是 K_{n,n} 的 girth），
+% 四個 checks 各含兩個 e，是最小的 stopping set，大小 4 = d。
+% 要得一分須答出兩點：卡住 peeling 的 erasure patterns 或 stopping sets；
+% cycle（rows、columns 是 vertices，bits 是 edges）。
+% 加分的觀察（不要求）：cycle 在每個 row 與 column 佔偶數個位置，是非零 codeword 的 support，所以任何 decoder 都解不開；
+% 右下角白色的長方體是下一節的高維 product code，不是紅色的部分。
+
+\problem{12} % 41 % 1130
+    右上圖是在講什麼？回答關鍵字就好。
+% Ans: degradation（1130 週一作業）：把 W 的輸出再送進 channel Q，串起來的 WQ 是 W 的 degraded 版本，記為 WQ ⪯ W。
+% 圖裡的 W 是 binary 輸入、binary 輸出（0、1 可能互換，像 BSC），Q 把 0 送到甲或乙、把 1 送到乙或丙：
+% 乙 兩邊都可能來，像 erasure，所以 Q 像 BEC；W = BSC(p) 時 WQ 是 BSC(p) 與 BSC(1/2) 的 mixture。
+% Q 可以用自己的隨機性，收到 WQ 的輸出能做的事，收到 W 的輸出也都做得到，所以 WQ 不會比 W 好：
+% C、T 變小，B、P_e 變大（作業第 1 題，用 π(z) = E[π(y) | z] 與 Jensen）。
+% 用途：W^- ⪯ W ⪯ W^+、W^{01} ⪯ W^{10}，把 0 改成 1 或把相鄰的 01 換成 10，bit channel 都不會變差。
+% 要得一分須答出兩點：W 的輸出再經過 Q、WQ 是 W 的 degraded 版本；
+% WQ 比 W 差（任一個尺，或 Q 的乙像 erasure 而丟掉資訊）。
+% 左半邊（藍色投影底下）是 SC decoding 的 F 與 I（u_1 已知時的 W^+），不是這題問的。
+
+\problemlabel{+}
+    向量 $w_1w_2\dotsm w_n$ 對應到多項式 $w(z) = w_1 + w_2z + \dots + w_nz^{n-1}$。
+    對下面每個 $w$，求包含 $w$ 的最小的 cyclic code 的 generator polynomial。
+% Ans: g(z) = gcd(w(z), z^n - 1) 取 monic，依學號而定，用 scratchpad 的 cyclic_bar_answer.py 計算（sage -python cyclic_bar_answer.py N）；
+% w = 0 時 g = z^n - 1。答案是 1 的比例約為 F_2 0.37、F_3 0.31、F_4 0.41、F_5 0.38。
+% 加 \bar 不改變答案的分布（F_2、F_4、F_5 的 x ↦ 1 - x 保持每一位的分布，F_3 只差一點）。
+% 範例 N = 859150383：
+% F_2 w = 001101100，g = z^3 + 1；F_3 w = 22002112，g = z + 1；F_4 w = 0 1 0 0 1 0 γ̄ 1 γ̄，g = 1；F_5 w = 31210133，g = 1。
+%
+\problem{7} % 42 % 1102
+    $\FF_2$ 上長度 $9$，$w = a_1\bar a_2a_3a_4\bar a_5\bar a_6a_7a_8\bar a_9$。
+%
+\problem{7} % 43 % 1102
+    $\FF_3$ 上長度 $8$，$w = \bar b_1b_2b_3\bar b_4b_5\bar b_6\bar b_7b_8$。
+%
+\problem{8} % 44 % 1102
+    $\FF_4$ 上長度 $9$，$w = c_1c_2\bar c_3\bar c_4c_5c_6c_7\bar c_8c_9$。
+%
+\problem{8} % 45 % 1102
+    $\FF_5$ 上長度 $8$，$w = d_1\bar d_2\bar d_3d_4d_5\bar d_6d_7\bar d_8$。
+
+\problemlabel{+}
+    化簡成盡可能簡單的 BSC mixture 表示（不可以有 $\odot$、$\boxdot$、${}^+$、${}^-$）。
+%
+\problem{6} % 46 % 1123
+    $\BSC(1/5) \odot \BSC(1/3)$
+% Ans: (3/5)BSC(1/9) + (2/5)BSC(1/3)；一致的機率 (4/5)(2/3) + (1/5)(1/3) = 3/5，一致時錯的機率 (1/15)/(3/5) = 1/9；
+% 不一致時相信 BSC(1/5)，錯的機率 (1/5)(2/3)/(2/5) = 1/3。
+%
+\problem{4} % 47 % 1123
+    $\BSC(3/4) \boxdot \BSC(1/5)$
+% Ans: BSC(7/20)；串聯得 BSC(13/20)（(3/4)(4/5) + (1/4)(1/5) = 13/20），翻轉輸出後是 BSC(7/20)。
+%
+\problem{6} % 48 % 1123
+    $\BSC(1/3)^{\odot3}$
+% Ans: (1/3)BSC(1/9) + (2/3)BSC(1/3)；三份一致的機率 (2/3)^3 + (1/3)^3 = 1/3，一致時錯的機率 (1/27)/(1/3) = 1/9；
+% 二比一時等於一份觀測。
+%
+\problem{6} % 49 % 1130
+    $\bigl(\BSC(1/3)^-\bigr)^+$
+% Ans: (41/81)BSC(16/41) + (40/81)BSC(1/2)；BSC(1/3)^- = BSC(4/9)，
+% 兩份 BSC(4/9) 一致的機率 (5/9)^2 + (4/9)^2 = 41/81，一致時錯的機率 (16/81)/(41/81) = 16/41，不一致時等於沒看到。
+%
+\problem{6} % 50 % 1130
+    $\BSC(1/3)^+ \boxdot \BEC(1/4)$
+% Ans: (5/12)BSC(1/5) + (7/12)BSC(1/2)；BSC(1/3)^+ = (5/9)BSC(1/5) + (4/9)BSC(1/2)
+% （一致的機率 5/9，一致時錯的機率 1/5，不一致時等於沒看到），每一份以機率 3/4 保留，1/4 變成 BSC(1/2)。
+% （scratchpad 的 mixture.py 用分數驗算過）
+
+\problem{69} % 51 % 1123 週一作業額外練習
+    Min-sum 把兩個輸入的 tanh rule
+    $\operatorname{att}(a, b) = 2\operatorname{artanh}\bigl(\tanh(a/2)\tanh(b/2)\bigr)$
+    近似成 $\operatorname{sign}(a)\operatorname{sign}(b)\min(|a|, |b|)$。
+    請證明在 $a < 0 < b < |a|$ 時，這個近似後面還帶有一個誤差項
+    \[
+        \operatorname{att}(a, b) = \operatorname{sign}(a)\operatorname{sign}(b)\min(|a|, |b|)
+            + \ln\frac{1 + e^{-|a+b|}}{1 + e^{-|a-b|}}.
+    \]
+    本題兩分，AI 寫的答案有 $11$ 個等號跟 $24$ 個輔助中文字，
+    請不要比 AI 簡短太多（比如寫「LHS 顯然等於 RHS」就顯然不會有分）。
+% Ans（11 個等號、24 個中文字）：
+% 令 u = tanh(a/2)tanh(b/2)。因為 tanh(x/2) = (e^x - 1)/(e^x + 1)，通分得
+% 1 + u = 2(e^{a+b} + 1)/((e^a + 1)(e^b + 1))，1 - u = 2(e^a + e^b)/((e^a + 1)(e^b + 1))，
+% 所以 att(a, b) = ln((1 + u)/(1 - u)) = ln(1 + e^{a+b}) - ln(e^a + e^b)
+% = ln(1 + e^{a+b}) - b - ln(1 + e^{a-b})。
+% 另一方面，因為 a < 0 < b < |a|，sign(a)sign(b)min(|a|, |b|) = -b，
+% 且 a + b < 0、a - b < 0，所以 |a + b| = -(a + b)、|a - b| = b - a，
+% 右邊 = -b + ln(1 + e^{a+b}) - ln(1 + e^{a-b})，和左邊相等。
+
+\problemlabel{+}
+    沿用 1123 講義的記號：$0$ 送成 $+1$，$1$ 送成 $-1$，再加上 $\NNN(0, \sigma^2)$ 的雜訊。
+%
+\problem{4} % 52 % 1123
+    寫出 $\AWGN(\sigma = d_2 + 1)$ 的 L-density。
+% Ans: 依學號而定。L = 2y/σ^2 ~ N(2/σ^2, 4/σ^2)，也就是 a(l) = σ/(2√(2π)) · exp(-σ^2(l - 2/σ^2)^2/8)。
+% d_2 = 0, 1, 2, 3, 4（σ = 1, ..., 5）時依序是 N(2, 4)、N(1/2, 1)、N(2/9, 4/9)、N(1/8, 1/4)、N(2/25, 4/25)。
+% 例：N = 859150383 時 d_2 = 0，σ = 1，答 N(2, 4)。
+%
+\problem{5} % 53 % 1123
+    寫出 $\AWGN(\mathrm{SNR} = e_3 + 1)$ 的 L-density。
+% Ans: 依學號而定。SNR = 1/σ^2 = s，L ~ N(2s, 4s)，也就是 a(l) = 1/(2√(2πs)) · exp(-(l - 2s)^2/(8s))。
+% e_3 = 0, ..., 6（s = 1, ..., 7）時依序是 N(2, 4)、N(4, 8)、N(6, 12)、N(8, 16)、N(10, 20)、N(12, 24)、N(14, 28)。
+% 例：N = 859150383 時 e_3 = 2，SNR = 3，答 N(6, 12)。
+
+\nextten
+%
+\problemlabel{+}
+    是非題：第 $\tfbase + i$ 題，
+    如果照片是這堂課的板書答 $\bar a_i$，如果不是答 $a_i$。\par
+% 照片都從 Correct2026、Complex2026、Differ2026 的講義資料夾複製到 1214/（EXIF 轉正過），四張是這堂課的、五張不是。
+% 假的都挑看起來像這堂課的（ω、0/1 向量、二進位展開），真的挑看起來像別的課的（Laplace transform、cobweb、martingale）。
+%
+\problem{1} % 61 % Correct2026 1123
+    \tfphoto{../1123/laplace-transform-of-vn-convolution.jpeg}
+% Ans: T，答 \bar a_1。1123：VN 的 density 是 convolution a ⊛ b，Laplace transform 變成乘積；右邊是 BP 與 DE 的樹。看起來像微方的 Laplace transform。
+%
+\problem{1} % 62 % Differ2026 1118
+    \tfphoto{filtering-terms-with-roots-of-unity.jpeg}
+% Ans: F，答 a_2。微方 1118：用 1 的三次根 ω 把 1/(1 - b) 的每隔三項篩出來（冪級數）。有 ω，像有限域。
+%
+\problem{1} % 63 % Complex2026 1120
+    \tfphoto{sector-far-edge-gains-factor-omega.jpeg}
+% Ans: F，答 a_3。複變 1120：扇形 contour，遠端的邊 z → ωz、dz → ω dx。也有 ω。
+%
+\problem{1} % 64 % Correct2026 1116
+    \tfphoto{threshold-cobweb-iterations.jpeg}
+% Ans: T，答 \bar a_4。1116：density evolution 的 cobweb，x ↦ f(x) 的迭代與 threshold ε。看起來像動態系統。
+%
+\problem{1} % 65 % Differ2026 1125
+    \tfphoto{orthogonal-sum-pythagoras.jpeg}
+% Ans: F，答 a_5。微方 1125：正交的和 ⟨f, f⟩ 的 Pythagoras，Legendre 多項式。有 0/1 向量，像 codewords。
+%
+\problem{1} % 66 % Correct2026 1005
+    \tfphoto{../1005/inverse-mod-101-euclidean-algorithm.jpeg}
+% Ans: T，答 \bar a_6。1005：用 Euclidean algorithm 算 67 在 mod 101 的反元素（prime field F_101）。
+%
+\problem{1} % 67 % Complex2026 1127
+    \tfphoto{three-points-sent-to-zero-one-infinity.jpeg}
+% Ans: F，答 a_7。複變 1127：Möbius transformation 把三點送到 0、1、∞，Riemann sphere 與 Cayley transform。
+%
+\problem{1} % 68 % Differ2026 0916
+    \tfphoto{lorenz-sensitive-dependence.jpeg}
+% Ans: F，答 a_8。微方 0916：Lorenz 系統的 sensitive dependence，右下是二進位展開（doubling map），像 bits。
+%
+\problem{1} % 69 % Correct2026 1130
+    \tfphoto{../1130/martingale-paths-and-step-size.jpeg}
+% Ans: T，答 \bar a_9。1130：BEC 的 Z_k 是 martingale，步長 Z_k(1 - Z_k) 逼它收斂到 0 或 1（polar codes 為什麼會極化）。
+
+\problemlabel{+}
+    考慮 block length $M = 32$、rate $13/16$ 的 codes，channel 是 $\BEC(0.25)$，
+    $G_M$ 的 rows 依 1130 講義編號為 $0$ 到 $31$。
+%
+\problem{14} % 70 % 1130
+    Polar code 選哪些 rows？本題兩分。
+% Ans: 5, 6, 7, 9–31（凍結 0, 1, 2, 3, 4, 8）；bit channels 的 erasure 機率由 z -> (2z - z^2, z^2) 遞迴，
+% 第 i 個的變換是 i 的二進位由高位到低位。邊界上 z_5 = 0.5130 < z_16 = 0.6439 < z_3 = 0.6558 < z_8 = 0.8173。
+%
+\problem{14} % 71 % 1130
+    RM code 選哪些 rows？
+% Ans: RM(3, 5)，選二進位至少有兩個 1 的 rows：3, 5, 6, 7, 9–15, 17–31（凍結 0, 1, 2, 4, 8, 16）。
+
+\problemlabel{+}
+    \donor 不喜歡 LLR，所以他要用 bit flipping decoding：
+    每次迭代都統計各個 CN 有沒有零和，再看每個 VN 連到的 CN 是零和的多還是非零和的多，後者多就翻，直到停下來。
+    \begin{center}
+        \fanograph
+    \end{center}
+%
+\problem{4} % 72 % 1116
+    收到的 $y = \bar a_3a_4a_5\bar a_6a_7a_8\bar a_9$。
+    寫出 bit flipping 停下來時的 $7$ 個 bits。
+% Ans: 依學號而定。每個 bit 有 3 個 checks，至少 2 個 unsatisfied 就翻，所有 bits 同時翻。
+% 翻哪些 bits 只看一開始 unsatisfied 的 checks（syndrome）；任兩個 bits 恰好共用一個 check：
+% 三個 unsatisfied：正好是某個 bit k 的三個 checks（ABD 1、ACG 7、AEF 5、BCE 2、BFG 6、CDF 3、DEG 4），
+% 其他 bits 只有 1 個 unsatisfied，只翻 k；
+% 四個 unsatisfied：satisfied 的三個是某個 bit k 的三個 checks，其他 bits 各有 2 個 unsatisfied，k 以外的 6 個全翻
+% （ABCF 留 4、ABEG 留 3、ACDE 留 6、ADFG 留 2、BCDG 留 5、BDEF 留 7、CEFG 留 1）；七個都 unsatisfied：7 個全翻。
+% 翻一輪之後一定是 codeword，第二輪就停：0000000、0011101、0100111、0111010、1001110、1010011、1101001、1110100（checks 的補集）。
+% 128 種 y 中 8 種本來就是 codeword，其餘 120 種翻一輪就停，不會來回震盪。
+% 例：N = 859150383（a = 011110101）時 y = 0111100，unsatisfied 是 ABEG，翻 3 以外的 6 個，答 1010011。
+% 四個 unsatisfied 時 y 和最近的 codeword 距離 2，平行翻轉卻走到距離 6 的 codeword。
+%
+\problem{5} % 73 % 1116
+    這張圖是哪個組合物件的 incidence graph？
+% Ans: Fano plane（7 個點、7 條線，每條線 3 個點、每個點在 3 條線上、兩點恰好決定一條線）；
+% 寫 PG(2, 2)、projective plane of order 2、(7, 3, 1) design、Steiner triple system S(2, 3, 7) 都對。
+% 上排是點、下排是線，反過來也一樣（Fano plane 是 self-dual）。
+
+\problemlabel{+}
+    \donor 修完電路學之後隨手畫了一個 $3$-regular bipartite graph。
+    考慮他的 adjacency matrix。
+    \begin{center}
+        \mazegraph
+    \end{center}
+%
+\problem{1} % 74 % 1116 週五作業
+    求最大的 singular value $\lambda_1$。
+% Ans: 3。全 1 向量 v 滿足 Mv = 3v、M^T v = 3v（3-regular），不用看懂圖也答得出來。
+%
+\problem{2} % 75 % 1116 週五作業
+    求第二大的 singular value $\lambda_2$。
+% Ans: √3 ≈ 1.732。singular values 是 3、√3（四重）、1（三重）：這是 Möbius–Kantor graph（GP(8, 3)）。
+% 鄰居：1 ABF、2 AGH、3 DFG、4 CDH、5 BCG、6 ACE、7 BDE、8 EFH。
+% 抄錯一條邊 λ_2 就會變，可以用上面的鄰居表檢查學生抄的矩陣。
+
+\nextten
+%
+\problemlabel{+}
+    是非題：第 $\tfbase + i$ 題，
+    如果是 martingale 答 $\bar c_i$，如果不是 martingale 答 $c_i$。
+    $W_{k+1}$ 是 $W_k^-$ 或 $W_k^+$，機率各半。
+    令 $S_1, S_2, \dots$ 獨立，$\pm1$ 的機率各半，
+    $T_k = S_1 + \dots + S_k$，$T_0 = 0$。
+%
+\problem{1} % 81 % 1130
+    $W_0 = \BEC(1/2)$，$X_k$ 是 $W_k$ 的 erasure 機率。
+% Ans: T，答 \bar c_1。(2z - z^2 + z^2)/2 = z。
+%
+\problem{1} % 82 % 1130
+    $W_0 = \BEC(1/2)$，$X_k$ 是 $W_k$ 的 erasure 機率的平方。
+% Ans: F，答 c_2。E[X_1] = ((3/4)^2 + (1/4)^2)/2 = 5/16 ≠ 1/4；一般是 z^2 + z^2(1 - z)^2。
+%
+\problem{1} % 83 % 1130
+    $W_0 = \BSC(1/4)$，$X_k$ 是 $W_k$ 的 capacity。
+% Ans: T，答 \bar c_3。chain rule：I(W^-) + I(W^+) = 2I(W)（1130：一般的 BMS channel 上 capacity 也是 martingale）。
+%
+\problem{1} % 84 % 1130
+    $W_0 = \BSC(1/4)$，$X_k$ 是 $W_k$ 的 Bhattacharyya parameter。
+% Ans: F，答 c_4。B(W^+) = B^2 = 3/4，B(W^-) = B(BSC(3/8)) = √15/4，平均 ≈ 0.8591 ≠ √3/2 ≈ 0.8660。
+%
+\problem{1} % 85 % 1130
+    $W_0 = \BSC(1/4)$，$X_k$ 是 $W_k$ 的 MAP 錯誤機率 $P_e$。
+% Ans: F，答 c_5。P_e(W^-) = 3/8，P_e(W^+) = 1/4（不一致時猜），平均 5/16 ≠ 1/4。
+%
+\problem{1} % 86 % 1130
+    $X_k = T_k^3 - 3kT_k$。
+% Ans: T，答 \bar c_6。E[(T + S)^3 | T] = T^3 + 3T，減去 3(k + 1)T 得 T^3 - 3kT。
+%
+\problem{1} % 87 % 1130
+    $S_1 = \dots = S_k = 1$ 時 $X_k = 2^k$，否則 $X_k = 0$。
+% Ans: T，答 \bar c_7。加倍或歸零，X_0 = 1。
+%
+\problem{1} % 88 % 1130
+    $X_k = (T_k - 1)^2 - k$。
+% Ans: T，答 \bar c_8。E[(T + S - 1)^2 | T] = (T - 1)^2 + 1。
+%
+\problem{1} % 89 % 1130
+    $X_k = e^{T_k}$。
+% Ans: F，答 c_9。E[e^{T_{k+1}} | T_k] = cosh(1) e^{T_k} > e^{T_k}。
+
+\problemlabel{+}
+    誒，我有沒有記得說，Mondelli--Hassani--Urbanke 那組題目裡 $B(W^-)$ 的下界 $B(W^-) \ge B(W)\sqrt{2 - B(W)^2}$，
+    就是曾煥章默寫的那個定理取 $\mathsf a = \mathsf b$。
+% 曾煥章那題的下界取 a = b：√(1 - (1 - B^2)^2) = √(2B^2 - B^4) = B√(2 - B^2)，因為 W^- 的 L-density 是 a ⊡ a。
+% 這個新的下界其實是 ℓ(z)^2 = u(z^2)，ℓ(z) = z√(2 - z^2)、u(z) = 2z - z^2：把 + 從最後搬到最前面，- 就都變成 BEC 的 u。
+% (100, 011) 是長度 3 唯一一對已知的 degradation 結果推不出來的 BEC 順序（Yao 等人 2024，arXiv 2404.06736，Proposition III.4 的例子）。
+%
+\problem{34} % 90 % 1130
+    說明為什麼 $0 \le x \le 1$ 時 $1 - (1 - x^4)^4 \ge (2x - x^2)^8$。
+    提示：從令 $y = 1 - x$ 開始
+    \[
+        1 - (1 - x^4)^4 - (2x - x^2)^8
+        = (x + y)^{16} - \bigl((x + y)^4 - x^4\bigr)^4 - \bigl(x(x + 2y)\bigr)^8 = \cdots
+    \]
+    並且注意到炸開之後每一項的係數都是正的。
+    本題兩分。
+% Ans: 齊次化（1 = (x + y)^16、2 - x = 1 + y = x + 2y）之後炸開是
+% 8x^14y^2 + 112x^13y^3 + 444x^12y^4 + 1040x^11y^5 + 1736x^10y^6 + 2096x^9y^7 + 1718x^8y^8 + 880x^7y^9 + 264x^6y^10 + 48x^5y^11 + 4x^4y^12，
+% 係數都是正的，x、y ≥ 0，所以 ≥ 0；每一項都有 x^4y^2，等號只在 x = 0、1 成立。
+% 沒有齊次化（留著 1 與 1 + y）的話，22 項裡有 21 項是負的。Sage 驗證過。
+% 這是 BEC(x) 上 0111 比 1100 好：左邊是 z(BEC(x)^{1100}) = 1 - (1 - x^4)^4，右邊是 z(BEC(x)^{0111}) = (2x - x^2)^8。
+%
+\problem{38} % 91 % 1130
+    用上一題的不等式與這個下界，證明 $B(W^{011}) \le B(W^{100})$，
+    所以只要 $100$ 選進了 $A$，$011$ 也會選進 $A$。本題三分。
+% Ans: 令 x = B(W)。上界：B(W^0) ≤ 2x - x^2，之後兩次 + 都是平方，所以 B(W^{011})^2 ≤ (2x - x^2)^8。
+% 下界：新的下界等價於 1 - B(V^-)^2 ≤ (1 - B(V)^2)^2。B(W^1)^2 = x^4，所以 1 - B(W^{10})^2 ≤ (1 - x^4)^2，
+% 1 - B(W^{100})^2 ≤ (1 - B(W^{10})^2)^2 ≤ (1 - x^4)^4。
+% 合起來 B(W^{011})^2 ≤ (2x - x^2)^8 ≤ 1 - (1 - x^4)^4 ≤ B(W^{100})^2。
+% 只用舊的下界 B(W^-) ≥ B(W) 證不出來：x = 1/2 時舊的界只給 B(W^{100}) ≥ 1/4，而 B(W^{011}) 的上界是 (3/4)^4 ≈ 0.316。
+
+\Problem{\rankrow} % 92 % 1207
+    \donor 想用 fountain code 傳送四個位元，
+    generator matrix $G$ 定成：第 $j$ 個 column 是 $1 + (j \bmod 15)$ 的二進位表示，
+    $j$ 從 $1$ 開始。
+    $j \le 9$ 時，第 $j$ 個 packet 只有在下表的條件成立時才傳輸成功，否則被擦除
+    （$a_j$、$b_j$、$d_j$、$e_j$ 都當作整數）；第 $10$ 個以後保證成功。
+    \[
+        \begin{array}{c|ccccccccc}
+            j & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 \\ \hline
+            \text{成功的條件} & b_1 = d_1 & b_2 = 1 & a_3 = b_3 & b_4 = e_4
+            & b_5 = 0 & a_6 = b_6 & d_7 = e_7 & b_8 = 0 & a_9 = 1
+        \end{array}
+    \]
+    令 $r_j$ 是前 $j$ 個 packets 裡傳輸成功的那些的 columns 的 rank。
+    在答案卷上寫出 $r_1, r_2, \dots, r_{15}$。
+% 成功的機率依序是 0.3、0.3、0.4、0.3、0.4、0.4、0.5、0.4、0.5（N 的每一位均勻時），
+% 是讓 rank profile（等價於 rank 跳升的四個位置）的 entropy 最大的選法：7.46 bits，190 種 profile 的上限是 7.57，
+% 全部用 0.3 只有 7.20；最常見的 profile 只佔 1.1%。
+% 第一次跳升落在 j = 1–10，第四次（r_j = 4）落在 j = 8–12 或 14。
+% Ans: 依學號而定，用 scratchpad 的 fountain/answer.py 計算。第 j 個 packet 的 column 是 ((j - 1) mod 15) + 1 的二進位。
+% 都沒擦除時是 1 2 2 3 3 3 3 4 4 4 4 4 4 4 4（跳升在 1、2、4、8）；前九個都擦除時是 0 0 0 0 0 0 0 0 0 1 2 3 3 4 4。
+% 例：N = 859150383 時收到第 4、6、7、9 個（0100、0110、0111、1001），r = 0 0 0 1 1 2 3 3 4 4 4 4 4 4 4。
+
+\problemlabel{+}
+    記不記得 $X|x\rangle = |x + 1\rangle$ 與 $Z|x\rangle = (-1)^x |x\rangle$？
+    Hadamard 變換
+    \[
+        H = \frac1{\sqrt2}\begin{bmatrix}1 & 1 \\ 1 & -1\end{bmatrix}
+    \]
+    會把 $X, Z$ 互換。
+    令 $|+\rangle = H|0\rangle = (|0\rangle + |1\rangle)/\sqrt2$、$|-\rangle = H|1\rangle = (|0\rangle - |1\rangle)/\sqrt2$，
+    ket 裡面並排也是 tensor product，例如 $|{+}1\rangle = |+\rangle|1\rangle$。
+    兩個 qubits 上的 CNOT（controlled-NOT）在標準基底上的作用是
+    \[
+        \mathrm{CNOT}|x_1x_2\rangle = |x_1, x_1 + x_2\rangle,
+    \]
+    也就是第 $1$ 個 qubit 是 $1$ 時翻轉第 $2$ 個。
+    量子力學的演化是線性的，所以 CNOT 線性地延伸到所有的狀態。
+%
+\Problem{\cgrid22} % 93 % 1207
+    寫出 $X$ 的矩陣表示。
+%
+\Problem{\cgrid22} % 94 % 1207
+    寫出 $Z$ 的矩陣表示。
+%
+\Problem{\cgrid22} % 95 % 1207
+    $Y$ 通常定義成滿足 $Y^2 = I$ 且跟 $X$、$Z$ anticommute 的矩陣
+    （$XY + YX = YZ + ZY = 0$）。
+    寫出一個滿足條件的 $Y$。
+% Ans: ±[[0, -i], [i, 0]]（= ±iXZ），寫其中一個就好。
+% 跟 Z anticommute 逼得對角線是 0，再跟 X anticommute 逼得 Y = [[0, b], [-b, 0]]；Y^2 = -b^2 I = I 所以 b = ±i。
+% 模擬考沒有 Y^2 = I，只說「有兩個 0」（排除零矩陣），所以 [[0, 1], [-1, 0]] 之類的 b ≠ ±i 也對；這題寫那種的不給分。
+%
+\problem{34} % 96 % 1207
+    證明 $HZH = X$：
+    每個等號最多只能把兩個矩陣乘在一起，
+    就像 $2 \cdot 3 \cdot 4 = 6 \cdot 4 = 24$ 但 $2 \cdot 3 \cdot 4 \neq 24$，
+    純量乘法不在此限。
+%
+\problem{34} % 97 % 1207
+    同上，證明 $HXH = Z$。
+% Ans: X = [[0, 1], [1, 0]]，Z = [[1, 0], [0, -1]]，
+% HZH = (1/2)[[1, 1], [1, -1]][[1, 0], [0, -1]][[1, 1], [1, -1]]
+%     = (1/2)[[1, -1], [1, 1]][[1, 1], [1, -1]] = (1/2)[[0, 2], [2, 0]] = X，
+% HXH = (1/2)[[1, 1], [1, -1]][[0, 1], [1, 0]][[1, 1], [1, -1]]
+%     = (1/2)[[1, 1], [-1, 1]][[1, 1], [1, -1]] = (1/2)[[2, 0], [0, -2]] = Z。
+% 先乘右邊兩個（H(ZH)）也可以；常數 1/2 提到最前面、最後再乘進去。
+%
+\problem{4} % 98 % 1207
+    把 $\mathrm{CNOT}|{+}1\rangle$ 展開成標準基底的線性組合。
+% Ans: (|01⟩ + |10⟩)/√2。|+1⟩ = (|01⟩ + |11⟩)/√2，CNOT 把 |11⟩ 換成 |10⟩。
+%
+\problem{6} % 99 % 1207
+    把 $\mathrm{CNOT}|{+}{-}\rangle$ 展開成標準基底的線性組合。
+% Ans: (|00⟩ - |01⟩ - |10⟩ + |11⟩)/2，也就是 |−−⟩。
+% |+−⟩ = (|00⟩ - |01⟩ + |10⟩ - |11⟩)/2，CNOT 對調 |10⟩ 與 |11⟩ 的係數；target 是 |−⟩ 時 control 多一個 (−1)^{x_1}（phase kickback）。
+
+\Problem{\lrtable} % 100 % 1123
+    傳送一個 $x$，就會收到 $y$。
+    答案卷上有一張表，每個 column 是同一個 $y$ 的 likelihood ratio $\ell = \Pr(y \mid x = 0)/\Pr(y \mid x = 1)$、
+    LLR $L = \ln\ell$、bias $\beta = \mathbb E\bigl[(-1)^x \mid y\bigr]$，
+    表中的 $a_i$、$b_i$、$d_i$ 由學號而來，都當作整數。
+    把表格填滿，本題兩分。
+% Ans: 依學號而定（\ell = e^L = (1 + \beta)/(1 - \beta)，\beta = (\ell - 1)/(\ell + 1) = tanh(L/2)）。各 column 的一般式：
+%  1. \ell = d_1 + 2，L = ln(d_1 + 2)，\beta = (d_1 + 1)/(d_1 + 3)
+%  2. \beta = 1/(b_2 + 2)，\ell = (b_2 + 3)/(b_2 + 1)，L = ln \ell
+%  3. L = -b_3 ln2，\ell = 2^{-b_3}，\beta = (1 - 2^{b_3})/(1 + 2^{b_3})（b_3 = 0 時 \ell = 1、\beta = 0）
+%  4. \ell = 1/(d_4 + 2)，L = -ln(d_4 + 2)，\beta = -(d_4 + 1)/(d_4 + 3)
+%  5. \beta = -(b_5 + 1)/(b_5 + 2)，\ell = 1/(2b_5 + 3)，L = -ln(2b_5 + 3)
+%  6. L = ln(2d_6 + 1)，\ell = 2d_6 + 1，\beta = d_6/(d_6 + 1)
+%  7. \beta = (-1)^{a_7}：a_7 = 0 時 \ell = ∞、L = ∞；a_7 = 1 時 \ell = 0、L = -∞
+%  8. L = -(b_8 + 1) ln3，\ell = 3^{-(b_8+1)}，\beta = (1 - 3^{b_8+1})/(1 + 3^{b_8+1})
+%  9. \ell = d_9/4，L = ln(d_9/4)，\beta = (d_9 - 4)/(d_9 + 4)（d_9 = 0 時 L = -∞、\beta = -1）
+% 10. L = b_1 + 1，\ell = e^{b_1+1}，\beta = tanh((b_1 + 1)/2) = (e^{b_1+1} - 1)/(e^{b_1+1} + 1)（≈ 0.4621、0.7616、0.9051）
+% 例：N = 859150383（a = 011110101，b = 220120020，d = 304100333）時答案是
+% \ell:    5     5/3    1    1/3    1/7    1      0     1/27    3/4      e^3
+% L:     ln5  ln(5/3)   0   -ln3   -ln7    0     -∞   -3ln3  ln(3/4)     3
+% \beta:  2/3    1/4    0   -1/2   -3/4    0     -1  -13/14   -1/7   (e^3 - 1)/(e^3 + 1) ≈ 0.9051
+
+\Problem{\convblank} % 101 % 1207
+    畫 $g_1(D) = 1 + D + D^2 + D^3 + D^6$
+    與 $g_2(D) = 1 + D^2 + D^3 + D^5 + D^6$ 的 encoder。本題兩分。
+% Ans: u_t → D → D → D → D → D → D 串成 shift register，兩個加法器各自連到 x_t^{(1)}、x_t^{(2)}；
+% 上面的加法器（x^{(1)}）連 u_t、u_{t-1}、u_{t-2}、u_{t-3}、u_{t-6}；下面的加法器（x^{(2)}）連 u_t、u_{t-2}、u_{t-3}、u_{t-5}、u_{t-6}。
+% u_{t-4} 兩個都不連。這是 CCSDS 與 Voyager 用的 (171, 133)（八進位），d_free = 10（1207 講義提過）。
+
+\Problem{\tannerblank} % 102 % 1109
+    下面是\donor 構造的 parity-check matrix，
+    請在答案卷上畫出對應的 Tanner graph。本題兩分。
+    \[
+        H = \begin{pNiceMatrix}[first-row, first-col]
+                      & \text{子} & \text{丑} & \text{寅} & \text{卯} & \text{辰} & \text{巳} & \text{午} & \text{未} & \text{申} & \text{酉} \\
+            \text{甲} & 1 & 0 & 0 & a_4 & 1 & 1 & 0 & 0 & a_9 & 1 \\
+            \text{乙} & 1 & a_2 & 0 & 0 & 0 & 0 & a_7 & a_8 & 1 & 0 \\
+            \text{丙} & a_1 & 1 & 1 & 0 & 0 & 1 & 1 & 0 & 0 & 0 \\
+            \text{丁} & 0 & 0 & 1 & 1 & 0 & a_6 & 0 & 0 & 1 & 1 \\
+            \text{戊} & 0 & 0 & a_3 & 1 & a_5 & 0 & 1 & 1 & 0 & 0
+        \end{pNiceMatrix}
+    \]
+% Ans: 依學號而定。一定有的 17 條邊：甲子、甲辰、甲巳、甲酉、乙子、乙申、丙丑、丙寅、丙巳、丙午、丁寅、丁卯、丁申、丁酉、戊卯、戊午、戊未；
+% a_i = 1 時再加上：a_1 丙子、a_2 乙丑、a_3 戊寅、a_4 甲卯、a_5 戊辰、a_6 丁巳、a_7 乙午、a_8 乙未、a_9 甲申。
+% 例：N = 859150383（a = 011110101）時是 17 + 6 = 23 條邊，加上乙丑、戊寅、甲卯、戊辰、乙午、甲申。
+% 底下是 K_5 的 incidence matrix（a_2 = a_5 = a_8 = 1、其他 a_i = 0 時）：CNs 甲–戊是 K_5 的頂點 1–5，
+% VNs 依序是邊 12、23、34、45、51（五邊形）與 13、35、52、24、41（五角星），(2, 4)-regular。
+
+\Problem{\rsgrid} % 103 % 1109
+    \donor 用 $\FF_9$ 上的 GRS
+    $\{x \in \FF_9^5 : \sum_{j=1}^5 x_j = 0,\ \sum_{j=1}^5 \theta^j x_j = 0\}$
+    做 2D product code，
+    其中 $\theta \in \FF_9$ 滿足 $\theta^2 = \theta + 1$，它的 Zech table 是
+    \[
+        \begin{array}{c|cccccccc}
+            k & 0 & 1 & 2 & 3 & 4 & 5 & 6 & 7 \\ \hline
+            \theta^k + 1 & \theta^4 & \theta^2 & \theta^7 & \theta^6 & 0 & \theta^3 & \theta^5 & \theta^1
+        \end{array}
+    \]
+    答案卷上有 erasure 之後的結果，復原所有空格，寫成 $0$ 或 $\theta^j$（$0 \le j \le 7$）的形式。
+    本題兩分。
+% Ans: 依學號而定。每個 row 或 column 有三個已知時可以解出另外兩個：
+% 未知在第 p、q 格，S_0 = Σ 已知 x_j、S_1 = Σ 已知 θ^j x_j，則 x_q = (θ^p S_0 - S_1)/(θ^q - θ^p)，x_p = -S_0 - x_q（-1 = θ^4）。
+% θ^0, ..., θ^7 = 1, θ, θ + 1, 2θ + 1, 2, 2θ, 2θ + 2, θ + 2；加法用 θ^a + θ^b = θ^a (1 + θ^{b-a}) 查 Zech table。
+% 一開始只有第 3 個 row 有三個已知；例如依序解 row 3、column 3、row 5、column 1、row 2、column 2、row 1、row 4。
+% 例：N = 859150383（h = θ^8, θ^5, 0, θ^1, θ^5, 0, θ^3, θ^8, θ^3）時答案是
+% θ^0 θ^7 θ^4 0 θ^3 / θ^4 θ^6 θ^5 θ^6 0 / θ^6 θ^1 θ^2 θ^5 0 / θ^0 θ^3 θ^3 0 θ^5 / θ^1 θ^0 θ^7 θ^3 θ^6。
+% 每個空格都是 h_1, ..., h_9 的固定 F_9 線性組合，逐一學號計算用 scratchpad 的 rs9/rs9_solve.py（python3 rs9_solve.py N）。
+
+\problemlabel{+}
+    \donor 用 RA（repeat–accumulate）code 傳送 $u_1, u_2$：
+    先把每個 bit 重複三次並打亂成 $v_1v_2\dotsm v_6 = u_1u_1u_2u_1u_2u_2$，
+    再累加成 $x_j = x_{j-1} + v_j$（$x_0 = 0$），只送出 $x_1x_2\dotsm x_6$。
+    所以 Tanner graph 的第 $j$ 個 CN 檢查 $x_{j-1} + x_j + v_j = 0$。
+%
+\Problem{\rablank} % 104 % 1116
+    畫出這個 code 的 Tanner graph。
+    本題兩分。
+% Ans: 17 條邊：第 1 個 CN–x_1、u_1；第 2 個–x_1、x_2、u_1；第 3 個–x_2、x_3、u_2；
+% 第 4 個–x_3、x_4、u_1；第 5 個–x_4、x_5、u_2；第 6 個–x_5、x_6、u_2。
+% u_1、u_2 的 degree 都是 3，x_1–x_5 是 2，x_6 是 1。
+%
+\Problem{\rablank} % 105 % 1116
+    收到的是 erasure、$0$、$1$、erasure、$0$、erasure。
+    已知的 VNs 連同它們的邊可以拿掉，它們的值併入相鄰 CN 的 parity；
+    畫出拿掉之後的 Tanner graph。
+    本題兩分。
+% Ans: u_1、u_2 沒有送出，永遠是 erasure；拿掉已知的 x_2、x_3、x_5，剩下 11 條邊：
+% 第 1 個 CN–x_1、u_1；第 2 個–x_1、u_1；第 3 個–u_2；第 4 個–x_4、u_1；第 5 個–x_4、u_2；第 6 個–x_6、u_2。
+% 送出的是 u = 01、x = 001101。Peeling：第 3 個 CN 得 u_2 = 1，第 5 個得 x_4 = 1，
+% 第 4 個得 u_1 = 0，第 1 個得 x_1 = 0，第 6 個得 x_6 = 1，全部解得開；第 2 個只剩檢查。
+
+\problemlabel{+}
+    回憶一下 1130 講義的 $M = 8$ SC decoding：
+    紅色是由左往右的 LLR，綠色是由右往左傳回的 (genie-aided) bits。
+    \begin{center}
+        \scfigure
+    \end{center}
+%
+\Problem{\scblank} % 106 % 1130
+    寫出這些數字在 SC decoding 中出現的順序，可以平行計算的數字的順序值相同。
+    本題兩分。
+% Ans：順序值是依賴關係的深度（通道 LLRs 是 0）。每一層由上而下第 0–7 列，- 表示沒有綠字。
+% frozen bits 也等 LLR 算出來才決定（題目沒有給凍結的位置）：
+% 第 1 層 紅 1 15 1 15 1 15 1 15，綠 14 - 14 - 14 - 14 -
+% 第 2 層 紅 2 8 16 22 2 8 16 22，綠 7 13 21 - 7 13 21 -
+% 第 3 層 紅 3 5 9 11 17 19 23 25，綠 4 6 10 12 18 20 24 26
+% 通道 LLRs 來自 u = 00010110 的 codeword x = 10010110，L_0 = 2.2 的正負號翻錯，SC 仍解回 u；
+% frozen 的 u_4 的 LLR 是 -1.39，照樣判成 0。
+% 數值與順序值由 scratchpad 的 sc_gen.py、sc_new2.py 計算（CN 用 tanh rule）。
+%
+\Problem{\scblank} % 107 % 1130
+    把 tanh rule 換成 min-sum rule $\operatorname{sign}(a)\operatorname{sign}(b)\min(|a|, |b|)$ 重算一次，
+    並且凍結 $u_0$、$u_1$、$u_2$、$u_4$（一律解成 $0$）。
+    在答案卷上寫出所有紅字與綠字，綠字的位置跟圖上一樣。本題三分。
+% Ans（min-sum，凍結 u_0, u_1, u_2, u_4）：每一層由上而下第 0–7 列，- 表示沒有綠字。
+% 第 1 層 紅 0.4 -1.8 -1.4 -2.9 -1.9 -4.9 -1.6 3.7，綠 1 - 1 - 1 - 1 -
+% 第 2 層 紅 -0.4 -1.5 1.8 -3.1 1.4 -3.0 -2.9 6.6，綠 0 1 1 - 0 1 1 -
+% 第 3 層 紅 -0.4 1.0 1.5 -4.5 -1.8 -1.1 -3.1 9.7，綠 0 0 0 1 0 1 1 0
+% 仍然解回 u = 00010110，綠字跟圖上的一樣；u_0、u_4 的 LLR 是負的，不凍結的話會解成 1。
+% min-sum 與加法都不會多出位數，所以答案都是精確的一位小數，沒有 0（正負號不會有歧義）。（scratchpad 的 sc_minsum.py）
+
+\problemlabel{+}
+    \donor 拿兩個 SPC 做 product，答案卷上有經過 erasure 之後的結果。
+    用 peeling decoder 補回空格：每次都按毛公鼎的閱讀順序從頭掃描，
+    遇到能用 row 或 column 的 parity 補回的空格就補上，再繼續掃描
+    （\textcolor{brickred}{注意：模擬考在這裡會回到原點}），掃描完整個網格之後再從頭開始掃描。
+%
+\Problem{\productgrid} % 108 % 1109
+    請在答案卷的格子內寫上每個空格被補回的順序（從 $1$ 開始），
+    無法補回則寫 $\infty$。
+% Ans（. 是沒被擦除的位置）：
+%  .  .  .  .  ∞  ∞
+%  .  .  .  5  .  6
+%  .  ∞  .  .  ∞  .
+%  2  ∞  .  .  .  ∞
+%  .  .  3  4  .  .
+%  .  .  1  .  .  .
+% 以下 (row, column) 從 1 數起。第一遍補 (6, 3)、(4, 1)，之後每遍只補一格：(5, 3)、(5, 4)、(2, 4)、(2, 6)，第六遍沒有可補的就停。
+% 補回的值依序是 1 1 1 0 0 0。
+% 剩下的 (1, 5)、(1, 6)、(4, 6)、(4, 2)、(3, 2)、(3, 5) 在 rows–columns 的二部圖上是一個長度 6 的 cycle
+% （1109：peeling 卡住當且僅當有 cycle），每個含有它們的 row 與 column 都恰好有兩個，所以填 ∞。
+% 模擬考的規則（每補一格就回到開頭）答案是 . . . . ∞ ∞ / . . . 4 . 5 / . ∞ . . ∞ . / 6 ∞ . . . ∞ / . . 2 3 . . / . . 1 . . .。
+%
+\Problem{\productgrid} % 109 % 1109
+    現在假設上一題填入 $\infty$ 的格子中，離毛公鼎開頭最近的格子是 $0$。
+    請根據新的版面重新填入 $1$--$11$。
+    本題兩分。
+% Ans（* 是揭露的右上角 (1, 6)，也就是毛公鼎的第一格）：
+%  .  .  .  .  1  *
+%  .  .  . 10  .  9
+%  .  4  .  .  2  .
+%  6  5  .  .  .  7
+%  .  .  8 11  .  .
+%  .  .  3  .  .  .
+% 第一遍補 (1, 5)、(3, 5)、(6, 3)、(3, 2)、(4, 2)、(4, 1)，第二遍補 (4, 6)、(5, 3)，第三遍補 (2, 6)、(2, 4)、(5, 4)，第四遍沒有可補的就停。
+% 補回的值依序是 1 0 1 1 1 1 0 1 0 0 0。
+% 卡住的部分只有一個 cycle，所以揭露 cycle 上任何一格都能推平；揭露 (1, 6) 之後 row 1 只剩 (1, 5)，它第一個被補回。
+% 原本補得回的六格不只號碼變了，相對順序也變了：上一題 (5, 4)、(2, 4)、(2, 6) 依序是 4、5、6，這題倒過來是 11、10、9。
+% 模擬考的規則答案是 . . . . 1 * / . . . 6 . 7 / . 9 . . 2 . / 11 10 . . . 8 / . . 4 5 . . / . . 3 . . .。
+%
+\problem{5} % 110
+    收藏〈毛公鼎〉的博物館地址是？
+
+\Problem{\rsthree} % 111 % 1109
+    \donor 用
+    $C = \{x \in \FF_{11}^5 : \sum_{j=1}^5 x_j = 0,\ \sum_{j=1}^5 jx_j = 0\}$
+    與 $D = \{x \in \FF_{11}^3 : x_1 + x_2 + x_3 = 0\}$
+    做 3D product code：
+    $5 \times 5 \times 3$ 的陣列 $(x_{ijk})$ 固定 $i$、$k$ 或固定 $j$、$k$ 的每一條都在 $C$ 裡，
+    固定 $i$、$j$ 的每一條都在 $D$ 裡。
+    答案卷上有 erasure 之後的結果，復原所有空格，寫成 $0$ 到 $10$ 的整數。
+    本題兩分。
+% Ans: 依學號而定。C 的一條有三個已知時解出另外兩個：未知在第 p、q 格，S_0 = Σ 已知 x_j、S_1 = Σ 已知 j x_j，
+% 則 x_q = (p S_0 - S_1)/(q - p)，x_p = -S_0 - x_q；D 的一條有兩個已知時，第三個是它們的和的相反數。
+% 一開始只有 (i, j) = (5, 4) 的 tube 有兩個已知；接著 k = 1 的 column 4、tube (3, 4)、k = 3 的 row 3、
+% tubes (3, 1) 與 (3, 5)、k = 1 與 k = 2 的 row 3、k = 1 的 column 2、……平行地 peel 要 16 輪，依序解要 33 條（其中 9 個 tubes）。
+% 只用 rows 與 columns、只用 rows 與 tubes、只用 columns 與 tubes 都會卡住。
+% 18 個已知格是 information set（dimension 3 · 3 · 2 = 18），所以 d_i、e_i 怎麼取都有唯一的 codeword。
+% 例：N = 859150383（d = 304100333，e = 152150313）時答案是
+% k = 1: 3 7 5 1 6 / 4 0 6 5 7 / 0 3 9 6 4 / 9 10 10 2 2 / 6 2 3 8 3
+% k = 2: 6 2 1 1 1 / 0 5 7 4 6 / 5 5 10 0 2 / 10 0 10 6 7 / 1 10 5 0 6
+% k = 3: 2 2 5 9 4 / 7 6 9 2 9 / 6 3 3 5 5 / 3 1 2 3 2 / 4 10 3 3 2
+% 每個空格都是 d_i、e_i 的固定線性組合（mod 11），逐一學號計算用 scratchpad 的 rs3d/rs3d_solve.py（python3 rs3d_solve.py N）。
+
+\nextten
+%
+\problemlabel{+}
+    \donor 用 1207 講義的 convolutional code 送出 $u_1u_2u_3u_4$：
+    $g_1(D) = 1 + D + D^2$、$g_2(D) = 1 + D^2$，
+    後面再補兩個 tail bits $u_5 = u_6 = 0$。
+    時間 $t$ 的 state 是 $u_tu_{t-1}$（$u_0 = u_{-1} = 0$），
+    第 $t$ 個 column 是時間 $t - 1$ 到 $t$ 的 branches，
+    送出 $x_t^{(1)}x_t^{(2)}$ 的 branch 長度是 $x_t^{(1)} L_t^{(1)} + x_t^{(2)} L_t^{(2)}$，
+    收到的 LLRs 如下表。
+    用 min-sum（Viterbi）解碼：第 $\tfbase + t$ 題在第 $t$ 個 column 寫上每個 branch 的長度，
+    並畫出從時間 $0$ 走到時間 $t$ 每個 state 的最短路徑。
+    \[
+        \def\arraystretch{1.3}
+        \begin{array}{c|cccccc}
+            t & 1 & 2 & 3 & 4 & 5 & 6 \\ \hline
+            L_t^{(1)} & -3 & -1 & 2 & -3 & 3 & 3 \\
+            L_t^{(2)} & -2 & 2 & -1 & -3 & 2 & 1
+        \end{array}
+    \]
+% 送出的是 u = 1100，x = 11 01 01 11 00 00；hard decision 錯在 L_2^{(1)} = -1 與 L_2^{(2)} = 2（同一個 branch 的兩個 bits），
+% Viterbi 都更正了。
+% 下面 M 是走到該 state 的最短長度，路徑列出經過的 states；每個 merge 的兩個候選都不相等（沒有平手）。
+% 用 scratchpad 的 trellis_final.py（seed 20261214）計算。
+%
+\Problem{\trellisblank} % 121 % 1207
+    $t = 1$
+% Ans: 長度 00→00: 0，00→10: -5。
+% 最短路徑：00 (M = 0) 00-00；10 (M = -5) 00-10。
+%
+\Problem{\trellisblank} % 122 % 1207
+    $t = 2$
+% Ans: 長度 00→00: 0，00→10: 1，10→01: -1，10→11: 2。
+% 最短路徑：00 (0) 00-00-00；01 (-6) 00-10-01；10 (1) 00-00-10；11 (-3) 00-10-11。
+% 這時最短的是 01 (-6)，但最後解出的路徑經過的是 11 (-3)；t = 3、4 也一樣。
+%
+\Problem{\trellisblank} % 123 % 1207
+    $t = 3$
+% Ans: 長度 00→00: 0，00→10: 1，01→00: 1，01→10: 0，10→01: 2，10→11: -1，11→01: -1，11→11: 2。
+% 最短路徑：00 (-5) 00-10-01-00；01 (-4) 00-10-11-01；10 (-6) 00-10-01-10；11 (-1) 00-10-11-11。
+%
+\Problem{\trellisblank} % 124 % 1207
+    $t = 4$
+% Ans: 長度 00→00: 0，00→10: -6，01→00: -6，01→10: 0，10→01: -3，10→11: -3，11→01: -3，11→11: -3。
+% 最短路徑：00 (-10) 00-10-11-01-00；01 (-9) 00-10-01-10-01；10 (-11) 00-10-01-00-10；11 (-9) 00-10-01-10-11。
+% 這時最短的是 10 (-11)，但最後解出的路徑經過的是 00 (-10)。
+%
+\Problem{\trellisblank} % 125 % 1207
+    $t = 5$
+% Ans: 長度 00→00: 0，01→00: 5，10→01: 3，11→01: 2。
+% 最短路徑：00 (-10) 00-10-11-01-00-00；01 (-8) 00-10-01-00-10-01。
+%
+\Problem{\trellisblank} % 126 % 1207
+    $t = 6$
+% Ans: 長度 00→00: 0，01→00: 4。
+% 最短路徑：00 (-10) 00-10-11-01-00-00-00，解出 u = 1100。
+
+\Problem{\scsudoku} % 127 % 1123
+    \donor 出了一個 spatially coupled 數獨：答案卷上的格子有 $9$ 個 rows、$27$ 個 columns，每 $3$ 個 columns 是一個 stack，
+    連續 $3$ 個 stacks 組成的 $7$ 個 $9 \times 9$ 正方形（相鄰的兩個重疊兩個 stacks）都要是數獨，
+    也就是每個正方形的每個 row、每個 column、每個 $3 \times 3$ 方塊都恰好出現 $1$ 到 $9$ 各一次。
+    把它填滿。本題四分。
+% Ans（每 3 個 columns 一組）：
+% 179 623 485 917 326 854 719 362 485
+% 256 984 731 265 489 173 562 498 173
+% 384 517 629 843 517 629 843 175 629
+% 817 452 396 178 245 396 187 254 396
+% 963 871 254 639 871 542 396 781 542
+% 425 396 178 452 963 781 254 639 718
+% 791 265 843 791 652 438 971 526 834
+% 542 138 967 524 138 967 425 813 967
+% 638 749 512 386 794 215 638 947 251
+% 給數 102 個，各 stack [25, 16, 4, 5, 4, 4, 4, 15, 25]
+% naked + hidden singles 平行解：各 stack 最後一格在第幾輪解出 [1, 2, 5, 8, 10, 8, 7, 5, 1] ，平均 [1.0, 1.1, 2.8, 5.3, 6.5, 4.6, 4.0, 2.2, 1.0]
+% 拿掉兩端各兩個 stacks 的給數，中間只解得出 4 格
+% 每個 9×9 正方形單獨看： ['solved', 'stuck', 'stuck', 'stuck', 'stuck', 'stuck', 'stuck']
+% 這就是 SC-LDPC：每個 row 的 check 橫跨 3 個 stacks（coupling width 3），兩端的 stacks 幾乎全給，像 termination 時已知的 bits。
+% 中間三個正方形（第 3–5、4–6、5–7 個 stacks）只有 13、13、12 個給數，少於 17，單獨看一定不只一個解；
+% 整條串起來卻只有一個解（count_solutions 驗證），而且只用 naked 與 hidden singles 就解得完，
+% 解出的順序從兩端往中間：上面的平行輪數兩邊遞增，在第 5 個 stack（第 13–15 個 columns）會合。
+% 各 stack 的空格數依序是 2、11、23、22、23、23、23、12、2。
+% 學生從中間下手會卡住，只能從兩端開始，這就是 decoding wave。
+
+\Problem{\listtable} % 128 % 1130
+    \donor 在下面的 Tanner graph 上由左往右做 list decoding，list size 是 $2$。
+    通道輸出的 LLR $L_i$ 已經用紅字標注。
+    \begin{center}
+        \hammingtanner
+    \end{center}
+    輪到 bit $i$ 時，每條路徑各自：
+    \begin{itemize}
+        \item 如果 bit $i$ 是某個 CN 連到的最右邊的 VN，bit $i$ 就像 frozen bit 一樣由那個 CN 決定；
+            否則這條路徑分成 bit $i$ 是 $0$ 與 $1$ 兩條。
+        \item 算分數 $\lambda_i$：$L_i$ 加上 bit $i$ 不是最右邊的那些 CNs 傳來的 min-sum message
+            （其他 VNs 的 LLR 的正負號相乘，乘上它們絕對值的最小值），
+            其中左邊的 bit $j$（$j < i$）依這條路徑上的值當作 LLR $+\infty$（$0$）或 $-\infty$（$1$），
+            右邊的 bit $j$（$j > i$）用 $L_j$。
+        \item bit $i$ 的值與 $\lambda_i$ 的正負號不合時，path metric 加上 $|\lambda_i|$。
+    \end{itemize}
+    每一步只留下 path metric 最小的兩條路徑，最後解成 path metric 最小的那條。
+    在答案卷上寫出每一步留下的兩條路徑與它們的 path metric，path metric 小的寫在前面。
+    本題三分。
+% Ans（每一步：路徑 path metric；路徑 path metric）：
+% 1：0 0；1 2.8
+% 2：00 0；10 2.8
+% 3：000 0；001 0.4
+% 4：0001 0；0011 0.4
+% 5：00011 0；00111 0.4
+% 6：001110 0.4；000111 1.9
+% 7：0011100 0.4；0001111 2.3
+% 解成 0011100，就是送出的 codeword，也是 ML：hard decision 0001100 不是 codeword，
+% 0011100 和它差 bit 3，代價 |L_3| = 2.2；SC 的 0001111 差 bits 6、7，代價 1.9 + 0.4 = 2.3；再來是 0000000 的 3.1。
+% 各步的 λ 與被切掉的路徑：
+% 1：λ_1 = 2.8 + 1.4 - 1.4 = 2.8（甲：2、4、5 的最小值 1.4，正負號 +；乙：3、4、6，正負號 -）。
+% 2：路徑 0 的 λ_2 = 3.0 + 1.4 - 0.4 = 4.0，路徑 1 的 λ_2 = 3.0 - 1.4 - 0.4 = 1.2；切掉 01、11（4.0）。
+% 3：路徑 00 的 λ_3 = 2.2 - 1.4 - 0.4 = 0.4，路徑 10 的 λ_3 = 2.2 + 1.4 - 0.4 = 3.2；切掉 100（2.8）、101（6.0）。
+% 4：路徑 000 的 λ_4 = -1.4 - 1.7 + 1.9 + 0.4 = -0.8，路徑 001 的 λ_4 = -1.4 - 1.7 - 1.9 - 0.4 = -5.4；
+%    切掉 0000（0.8）、0010（5.8）。
+% 5–7：甲、乙、丙依序關閉，bits 5、6、7 都被決定，λ 就是 L_5、L_6、L_7（含它們的 check 只有一個，已經關閉）。
+%    00011 → 6 被乙決定成 1，與 L_6 = 1.9 不合，加 1.9；00111 → 6 是 0，不加。
+%    最後 7 被丙決定：0011100 不加，0001111 與 L_7 = 0.4 不合，加 0.4。
+% 只留一條路徑（SC）時第 3 步就丟掉 001，解成 0001111（path metric 2.3），所以 list 有用；
+% 第 3 步到第 5 步 0011… 都是第二條，第 6 步被 frozen bit 的扣分翻過來。
+% 留下的與切掉的之間、留下的兩條之間都沒有平手（scratchpad 的 listdec.py）。
+
+\Problem{\grid{16}{16}} % 129 % 1130
+    \donor 排序講求 minimal effort：每一步互換相鄰的兩個 rows，用最少的步數讓 rows 的 weight 由上到下單調（遞增或遞減都可以）；
+    columns 也一樣，每一步互換相鄰的兩個 columns，讓 columns 的 weight 由左到右單調。
+    這也就是 stable sort。
+    把 polar kernel $F$ 的 $F^{\otimes4}$ 的 rows 與 columns 都做 minimal effort sorting，在答案卷上寫出得到的矩陣。
+    本題三分。
+    附註：當這個過程套用到 $F^{\otimes3}$ 的時候，就是模擬考裡說的那個置換。
+% Ans: 互換相鄰兩個只改變一對的先後，所以步數最少的排法就是同 weight 的保持原本先後（stable sort），而且唯一。
+% Rows 由輕到重要 9 步（由重到輕要 84 步），依序是原本的第 0, 1, 2, 4, 8, 3, 5, 6, 9, 10, 12, 7, 11, 13, 14, 15 個；
+% columns 由重到輕要 9 步（由輕到重要 84 步），也是同一個置換。結果仍是下三角，rows 依序是
+% 1000000000000000 1100000000000000 1010000000000000 1001000000000000 1000100000000000 1110010000000000
+% 1101001000000000 1011000100000000 1100100010000000 1010100001000000 1001100000100000 1111011100010000
+% 1110110011001000 1101101010100100 1011100101100010 1111111111111111
+% row weights 依序是 1、2、2、2、2、4、4、4、4、4、4、8、8、8、8、16。（scratchpad 的 min_effort.py 驗證）
+% F^{⊗n} 的 row i 在 j ⊆ i（二進位）的位置是 1。F^{⊗3} 只要一步：rows 與 columns 都互換相鄰的第 3、4 個，
+% 得到 10000000、11000000、10100000、10010000、11101000、11010100、10110010、11111111。
+% 如果允許互換任意兩個，F^{⊗4} 只要換 3 ↔ 8、7 ↔ 12 兩次，答案不同，所以題目要寫「相鄰」。
+
+\Problem{\zechtable} % 130 % 1102 週五作業
+    令 $\xi$ 是 $\FF_{64}$ 的 primitive element，答案卷上有\donor 算到一半的 Zech table，把它填滿。
+    提示：用模擬考裡給的提示。本題兩分。
+% Ans: Z(j) 依 j = 1, ..., 62（ξ^6 = ξ^5 + ξ^2 + ξ + 1）：
+% 25 50 55 37 40 47 53 11 27 17 8 31 15 43 13 22 10 54 51 34 42 16 28 62 1 30 9 23 49 26 12
+% 44 59 20 58 45 4 39 38 5 57 21 14 32 36 56 6 61 29 2 19 60 7 18 3 46 41 35 33 52 48 24
+% 用 1102 週五作業的 Z(Z(k)) = k、Z(2k) = 2Z(k)、Z(-k) = Z(k) - k，從給的 30 格能補回 C_13 = {13, 19, 26, 38, 41, 52}，
+% 例如 Z(15) = 13 給出 Z(13) = 15。其餘 26 格分成 18、6、2 個一組，三個等式碰不到，要拆開來加，例如
+% ξ^5 + 1 = (ξ^5 + ξ) + (ξ + 1) = ξ^{1+Z(4)} + ξ^{Z(1)} = ξ^38 + ξ^25 = ξ^25(1 + ξ^13) = ξ^{25+Z(13)} = ξ^40，
+% ξ^9 + 1 = (ξ^9 + ξ) + (ξ + 1) = ξ^{1+Z(8)} + ξ^25 = ξ^12 + ξ^25 = ξ^25(1 + ξ^50) = ξ^{25+Z(50)} = ξ^27，
+% ξ^21 + 1 = ξ^42（ξ^21 在 F_4 裡；拆開也行：ξ^{1+Z(20)} + ξ^25 = ξ^35 + ξ^25 = ξ^25(1 + ξ^10) = ξ^{25+Z(10)} = ξ^42）；
+% 每組補出一格之後，其餘用三個等式。
+
+\Problem{\fountaintree} % 131 % 1207
+    \donor 用 fountain code 傳送 $3$ 個 source bits，
+    每個 encoded packet 的係數（$G$ 的 column）是 $\FF_2^3$ 中均勻隨機的向量
+    （\textcolor{brickred}{注意：模擬考在這裡規定非零}）。
+    假設所有的 packets 都會收到，那麼唯一的隨機性便是 $G$ 自身。
+    請完成答案卷中的 graded tree，
+    往右走一步代表收到一個新的 packet，往下代表沒有新資訊，往上代表有。
+    頂點目前收到的有意義的 bits 數，邊上寫出機率。
+    本題三分。
+% Ans: 每個頂點上面的子節點是 rank 加一。rank r 時新的 column 落在已張成的 2^r 個向量（含 0）中才不增加：
+% rank 0 → 1 是 7/8、留在 0 是 1/8；rank 1 → 2 是 3/4、留在 1 是 1/4；rank 2 → 3 是 1/2、留在 2 是 1/2。
+% 各層的 rank 由上而下：0；1 0；2 1 1 0；3 2 2 1 2 1 1 0；3 2 3 2 2 1 3 2 2 1 2 1 1 0（第 3 層的 3 是葉子）。
+% 收到 3、4 個 packets 時能解碼的機率是 21/64、315/512（一般是 Π_{i=0}^{2}(1 - 2^{i-n})）。
+
+\Problem{\pixelscreen} % 132 % 1116
+    你是一個解析度 $0.05$ 的螢幕，\donor 想要看 $(3, 6)$ LDPC codes 在 $\BEC(0.42)$ 上的 density evolution 曲線
+    \[
+        y = 0.42\bigl(1 - (1 - x)^5\bigr)^2,\qquad 0 \le x \le 1,
+    \]
+    請把這條曲線通過的所有像素塗黑。
+    本題三分。
+% Ans: 28 個像素。第 k 個 column 是 0.05k ≤ x ≤ 0.05(k + 1)，第 r 個 row 是 0.05r ≤ y ≤ 0.05(r + 1)（都從 0 數）：
+% k = 0: r = 0；k = 1, ..., 7: r = k - 1 與 k；k = 8, 9: r = 7；k = 10: r = 7, 8；k = 11, ..., 19: r = 8。
+% 曲線遞增，所以第 k 個 column 塗的是 f(0.05k) 到 f(0.05(k + 1)) 之間的 rows：
+% f(0.05k) = 0.0215, 0.0704, 0.1300, 0.1898, 0.2443, 0.2907, 0.3282, 0.3572, 0.3788, 0.3942, 0.4046, 0.4114, ...，
+% 之後一路升到 f(1) = 0.42；離格線最近的是 f(0.55) = 0.4046（差 0.0046），用 991 算不會誤判。
+
+\Problem{\jensenproof} % 133 % 1123
+    對 BMS channels 的 L-densities $\mathsf a$ 與 $\mathsf b$，
+    \[
+        \sqrt{1 - \bigl(1 - B(\mathsf a)^2\bigr)\bigl(1 - B(\mathsf b)^2\bigr)}
+        \le B(\mathsf a \boxdot \mathsf b)
+        \le 1 - \bigl(1 - B(\mathsf a)\bigr)\bigl(1 - B(\mathsf b)\bigr)
+    \]
+    兩者都是 BEC 時上界是等號，都是 BSC 時下界是等號。
+    曾煥章在答案卷默寫了這個定理的證明。
+    在證明裡的每個不等號旁邊寫上它是哪一類：
+    J：Jensen inequality；
+    E：不等式取期望值；
+    M：不等式兩邊套上同一個遞增函數；
+    P：明顯非負的量或它們的乘積；
+    C：Cauchy--Schwarz inequality；
+    T：三角不等式。
+    有的類可能沒有用到。本題兩分。
+% 第 90–91 題組（B(W^{011}) ≤ B(W^{100})）用「曾煥章默寫的那個定理」引用這題：這題的人名不要換成 \donor，要換的話兩題一起換成同一個名字。
+% Ans（依證明裡出現的順序，共 11 個不等號，每個只做一個動作）：P P P M E P J E J P M。
+% 1、2. 0 ≤ s、t ≤ 1：P（Bhattacharyya parameter 本來就在 [0, 1]，s 與 1 - s 明顯非負）。
+% 3. 2st(1 - s)(1 - t) ≥ 0：P（明顯非負的因式的乘積）。
+% 4. √(s^2 + t^2 - s^2t^2) ≤ s + t - st：M（上一行兩邊非負，套上遞增的 √）。
+% 5. B(a ⊡ b) ≤ E[s + t - st]：E（逐點的上一行取期望值）。
+% 6. f''(s) = t^2(1 - t^2)/f(s)^3 ≥ 0：P（t^2、1 - t^2、f(s)^3 都明顯非負）。
+% 7. E[f(s) | t] ≥ f(B(a))：J（給定 t，f 對 s 凸；s、t 獨立所以 E[s | t] = B(a)）。
+% 8. 下界的第一個 ≥：E（第 7 個對 t 取期望值）。
+% 9. 下界的第二個 ≥：J（√(B(a)^2 + (1 - B(a)^2)t^2) 對 t 凸，「s 與 t 對調也一樣」）。
+% 10. B(b)^2(1 - B(a)^2) ≥ 0：P（同第 6 個）。
+% 11. 最後的 ≥ max：M（1 - (1 - A^2)(1 - B^2) ≥ A^2 與 ≥ B^2，兩邊開根號）。
+% C、T 沒有用到。
+
+% 答案卷在這裡換頁：\exitchart 是整頁的背景，同一頁不能有其他空白圖
+\answerpage
+\Problem{\exitchart\answerspace{2}} % 134 % 1116
+    這個 LDPC ensemble 在 $\BEC(0.337)$ 上，
+    用直尺在答案卷上畫出 density evolution 的階梯，
+    $x_\ell$ 最少要幾輪才會小於 $0.02$？
+    這個 LDPC ensemble 在 BEC 上的 threshold $\epsilon^*$ 又是多少呢？
+    據說畫出某條很重要的輔助線之後就可以用測量斜率的方式算出來。
+    畫出該線並把 $1000\epsilon^*$ 四捨五入到整數。
+    依序寫下輪數與 $1000\epsilon^*$。
+    本題五分。
+% Ans: 12，377。曲線是 (λ, ρ) = (0.25x + 0.75x^3, 0.5x^6 + 0.5x^7) 在 BEC(0.337) 上的 x_{ℓ+1} = ελ(1 - ρ(1 - x_ℓ))，
+% 不給公式是為了讓拍照問 AI 也得自己讀圖。
+% 輪數：x_0, ..., x_12 = 0.3370, 0.2812, 0.2474, 0.2210, 0.1975, 0.1746, 0.1510, 0.1257, 0.0986, 0.0710, 0.0459, 0.0268, 0.0147。
+% 模擬每一步 ±0.002 的手畫誤差，99.7% 仍然數出 12（x_11 = 0.0268、x_12 = 0.0147 離 0.02 夠遠）。
+% Threshold：ε* = inf x/λ(1 - ρ(1 - x)) = 0.376571。輔助線是過原點、碰到曲線的直線 y = mx（曲線全在它下方），
+% m = max f(x)/x = 0.337/ε* = 0.89492，切點 x ≈ 0.2335、y ≈ 0.2090，所以 ε* = 0.337/m，也可以量任一點的 0.337x/y。
+% 原點的斜率 0.337λ'(0)ρ'(1) = 0.548 < m，所以切點不在原點。曲線在切點附近很平：x 偏 0.01 時 f(x)/x 只少 0.0001。
+% 1000ε* = 376.57，四捨五入是 377。
+% 精度：A3 上判斷相切差 0.25 mm 時 1000ε* 在 376.2–377.0，在 x = 0.35 讀 y 差 ±0.0005 時在 376.0–377.2。
+
+\endmock\par\bigskip\noindent
+本卷人名恭錄自國立臺灣大學捐贈網站芳名錄，謹向各位捐款人致謝。
+
+\clearpage
+
+\baselineskip3em
+\lineskip0.7em
+\raggedright
+錯誤更正碼期末考答案卷
+\answersheet\par
+
+\end{document}
+
+% 以下是題庫，\end{document} 之後的內容不會被編譯。
+% 1213 的模擬考與 1214 的正式考共用這份題庫；1214/ 在 .gitignore 裡，考完之前不會公開。
+% 依講義日期分類；1019midtrue.tex 的題庫有 1012 以前的題目。
+
+% 1102
+
+% 1109
+
+% 1116
+
+% 1123
+
+% 1130
+
+% 1207
+
+% 推薦題：字多但不用過多思考，藍色標示（\begingroup\color{blue} ... \endgroup）
+
+% 作業題：問作業細節，檢查有沒有自己寫過作業，teal 標示（\begingroup\color{teal} ... \endgroup）
