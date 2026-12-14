@@ -387,6 +387,8 @@ mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; }
 .c-item { display: flex; gap: 0.9rem; align-items: flex-start; font-size: clamp(1.4rem, 2.9vw, 2.7rem); line-height: 1.45; }
 .c-item .badge { margin-top: 0.1em; }
 .c-item p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.c-fig { margin: 0; }
+.c-fig img { display: block; width: 100%; height: auto; max-height: 75vh; object-fit: contain; object-position: left center; }
 .c-empty { color: var(--muted); font-size: clamp(1.1rem, 2vw, 1.6rem); margin: 0; padding-top: 1rem; }
 
 .app[data-mode="edit"] .carousel-only { display: none !important; }
@@ -1122,6 +1124,19 @@ mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; }
   $('speed').value = String(speed);
   if (!$('speed').value) { $('speed').value = '38'; speed = 38; }
 
+  // 第 61–69 題的照片（從考卷第三頁截下來放大），接在公告後面一起輪播
+  const FIGS = [[61, 1423, 924], [62, 906, 924], [63, 1422, 924], [64, 907, 925], [65, 906, 925], [66, 1422, 925], [67, 1423, 925], [68, 906, 925], [69, 1423, 925]];
+  function makeFig(f) {
+    const fig = document.createElement('figure');
+    fig.className = 'c-fig';
+    const img = document.createElement('img');
+    img.src = 'photo-' + f[0] + '.jpg';
+    img.width = f[1];
+    img.height = f[2];
+    img.alt = '第 ' + f[0] + ' 題的照片';
+    fig.append(img);
+    return fig;
+  }
   function makeItem(it, i) {
     const row = document.createElement('div');
     row.className = 'c-item';
@@ -1140,7 +1155,7 @@ mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; }
     track.textContent = '';
     car.copyH = 0;
     car.tops = [];
-    if (!state.items.length) {
+    if (!state.items.length && !FIGS.length) {
       const p = document.createElement('p');
       p.className = 'c-empty';
       p.textContent = '目前沒有公告';
@@ -1152,6 +1167,8 @@ mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; }
     copy.className = 'copy';
     track.append(copy);
     state.items.forEach((it, i) => copy.append(makeItem(it, i)));
+    FIGS.forEach((f) => copy.append(makeFig(f)));
+    await Promise.all(Array.from(copy.querySelectorAll('img')).map((im) => im.decode().catch(() => {})));
     await typeset(copy);
     if (gen !== buildGen) return;
     const vh = viewport.clientHeight || 300;
